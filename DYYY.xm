@@ -10026,48 +10026,6 @@ static void DYYYApplyLiveDiscoveryChromeHidden(UIView *view) {
     view.alpha = 0;
 }
 
-// 全屏模式：直播 tab 内容区域补偿底栏透明后的高度
-// 双重兜底：① 扩展 vc.view 本身；② 遍历直接子视图，把"满宽 + 位于原点 + 高度差≈底栏"的内容容器也延伸到满高，覆盖透明底栏
-static void DYYYLiveTabFullScreenFixIfNeeded(UIViewController *vc) {
-    if (!DYYYGetBool(@"DYYYEnableFullScreen") || gCurrentTabBarHeight <= 0) {
-        return;
-    }
-    UIView *view = vc.view;
-    if (!view) {
-        return;
-    }
-    UIView *parent = view.superview;
-    CGFloat superHeight = parent ? parent.bounds.size.height : 0;
-    if (superHeight <= 0) {
-        superHeight = [UIScreen mainScreen].bounds.size.height;
-    }
-
-    // ① 根视图本身短一截则扩展
-    CGFloat currentHeight = view.bounds.size.height;
-    if (currentHeight < superHeight - 1.0 && fabs(superHeight - currentHeight - gCurrentTabBarHeight) < 2.0) {
-        CGRect f = view.frame;
-        f.size.height = superHeight;
-        view.frame = f;
-    }
-
-    // ② 内容容器（满宽、位于原点、高度≈父高-底栏）延伸到满高，覆盖透明底栏
-    CGFloat viewWidth = CGRectGetWidth(view.bounds);
-    for (UIView *sub in view.subviews) {
-        CGRect sf = sub.frame;
-        if (sf.origin.x > 1.0 || sf.origin.y > 1.0) {
-            continue;
-        }
-        if (CGRectGetWidth(sf) < viewWidth - 2.0) {
-            continue;
-        }
-        CGFloat sh = CGRectGetHeight(sf);
-        if (sh > 1.0 && sh < superHeight - 1.0 && fabs(superHeight - sh - gCurrentTabBarHeight) < 4.0) {
-            sf.size.height = superHeight;
-            sub.frame = sf;
-        }
-    }
-}
-
 static BOOL DYYYLiveDiscoveryClosingRevisit = NO;
 
 static void DYYYCloseLiveDiscoveryRevisitIfNeeded(id controller) {
@@ -11615,18 +11573,15 @@ static void DYYYLiveDurationInstallFromInnerFeedCell(id cell) {
 - (void)feedLiveTabDidEnter:(id)context {
     %orig;
     DYYYCloseLiveDiscoveryRevisitIfNeeded(self);
-    DYYYLiveTabFullScreenFixIfNeeded(self);
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     DYYYCloseLiveDiscoveryRevisitIfNeeded(self);
-    DYYYLiveTabFullScreenFixIfNeeded(self);
 }
 
 - (void)viewDidLayoutSubviews {
     %orig;
-    DYYYLiveTabFullScreenFixIfNeeded(self);
 }
 %end
 
@@ -16090,12 +16045,10 @@ static Class tabBarButtonClass = nil;
     Class PlayVCClass1 = %c(AWEAwemePlayVideoViewController);
     Class PlayVCClass2 = %c(AWEDPlayerFeedPlayerViewController);
     Class PlayVCClass3 = %c(AWEDPlayerViewController_Merge);
-    Class LiveTabVCClass = %c(AWEFeedLiveTabViewController);
 
     BOOL isPlayVC = ((PlayVCClass1 && [vc isKindOfClass:PlayVCClass1]) ||
                      (PlayVCClass2 && [vc isKindOfClass:PlayVCClass2]) ||
                      (PlayVCClass3 && [vc isKindOfClass:PlayVCClass3]));
-    BOOL isLiveTabVC = (LiveTabVCClass && vc && [vc isKindOfClass:LiveTabVCClass]);
 
     if (isPlayVC && enableBlur) {
         if (frame.origin.x != 0) {
@@ -16103,7 +16056,7 @@ static Class tabBarButtonClass = nil;
         }
     }
 
-    if ((isPlayVC || isLiveTabVC) && enableFS) {
+    if (isPlayVC && enableFS) {
         if (frame.origin.x != 0 && frame.origin.y != 0) {
             %orig(frame);
             return;
