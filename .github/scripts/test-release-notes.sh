@@ -51,9 +51,9 @@ image_speed_commit=$(find_commit_touching 'DYYYApplySpeedToVisibleAFDSlidesViews
 release_automation_commit=$(git log -n 1 HEAD --format='%H' --grep='发布日志生成')
 
 if [[ -z "$hide_ai_commit" || -z "$image_speed_commit" || -z "$release_automation_commit" ]]; then
-    # 当前仓库是无历史快照（orphan 强推），找不到历史 fixture，跳过回归校验，
-    # 避免阻塞构建；拥有完整历史的仓库仍会正常跑回归测试。
-    printf 'release-note regression fixtures not found in Git history (shallow/orphan snapshot); skipping validation\n' >&2
+    # 孤儿快照仓库（无完整 git 历史）找不到回归 fixtures，跳过而非失败，
+    # 避免无历史仓库（如强推快照）在 CI 构建时阻塞。完整历史仓库仍会正常跑回归测试。
+    printf 'warning: unable to locate release-note regression fixtures in Git history; skipping regression check (snapshot repo without full history)\n' >&2
     exit 0
 fi
 

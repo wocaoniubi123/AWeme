@@ -11579,10 +11579,6 @@ static void DYYYLiveDurationInstallFromInnerFeedCell(id cell) {
     %orig;
     DYYYCloseLiveDiscoveryRevisitIfNeeded(self);
 }
-
-- (void)viewDidLayoutSubviews {
-    %orig;
-}
 %end
 
 %hook IESLiveDynamicRankListEntranceView
