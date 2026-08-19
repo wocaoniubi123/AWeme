@@ -185,6 +185,8 @@ static __strong id gDYYYRealContainers = nil;
 static __strong id gDYYYActiveShareRequest = nil;
 static __strong id gDYYYActiveShareSender = nil;
 static __strong id gDYYYActiveShareList = nil;
+// 抖音真实持有的私信发送器实例（学习 hook 缓存，发送测试优先复用——裸建可能缺 sdkRoot/token）
+static __strong id gDYYYRealMessageSender = nil;
 
 // 已收录的互关好友：每个元素为 @{@"uid":NSString, @"secUid":NSString, @"nickname":NSString}
 static NSMutableArray<NSDictionary *> *gDYYYMutualFriends = nil;
@@ -804,16 +806,17 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
 #pragma mark - 自动续火花：发送测试
 
-/// 自动续火花「发送测试」：将编辑框内容（默认「续火花」）发送给
-/// 「选择续火花好友」列表里【所有勾选】的好友（按用户需求，不是只发第一位）。
+/// 自动续火花「发送测试」：将编辑框内容（默认「续火花」）作为文字私信发送给
+/// 「选择续火花好友」列表里【所有勾选】的好友。
 ///
-/// 发送链路（据解密 IPA 静态核对，全部为真实存在的抖音类/方法，无猜测）：
-///   · 接收者模型 AWEIMShareModel：必须用抖音真实构造的（学习 hook 按 uid 缓存），裸 [[alloc] init] 必崩；
-///   · 文字载体：AWEIMShareAndForwardTextImpl（与 AWEIMShareAndForwardAwemeImpl 并列的分享-文本 Impl）；
-///     文本通过 setContentText:/setText: 写入（探测多候选 setter，哪个响应用哪个）；
-///   · 发送器 IESIMShareAndForwardMessageSender（-sendMessageWithRequest:completion:），
-///     request 设置 shareList(全部好友模型) + containers(文本容器) + shareImpl(文本 Impl)。
-///   无真实模型的好友自动跳过并提示（需先打开一次其转发/私信界面以被 hook 捕获）。
+/// 发送链路（据真机学习日志 2026-08-19 09:48 确认，全部为真实结构）：
+///   AWEIMTextMessage（originSendMessage，setContentText: 写入文字）
+///     → IESIMSendMessageModel：
+///         initWithConversationId:（格式 0:1:<对方uid>:<自己uid>）
+///         setMessageType:7（文字）
+///         setMessageContentDict:（keys: ai_ext/scene/aweType/related_share_video/mention_users/text/richTextInfos）
+///     → IESIMMessageSender sendMessage:（复用学习 hook 缓存的真实实例，裸建缺 sdkRoot/token）
+///   若发送器实例尚未捕获（用户没手动发过私信），提示先手动发一条以完成初始化。
 + (void)dyyySendSparkTest {
     @try {
         NSArray<NSDictionary *> *friends = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkFriendsKey];
@@ -827,18 +830,35 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             text = @"续火花";
         }
 
-        Class reqCls = %c(IESIMShareSendMessageRequest);
-        Class senderCls = %c(IESIMShareAndForwardMessageSender);
-        Class textImplCls = %c(AWEIMShareAndForwardTextImpl);
-        if (!reqCls || !senderCls) {
-            DYYYShareLog(@"[DYYY] 续火花测试：IM 组件不可用");
+        // 自己 uid：会话 ID 需要（0:1:<对方>:<自己>），学习 hook 从 toSessionID 第 4 段提取
+        if (![gDYYYSelfUid isKindOfClass:[NSString class]] || gDYYYSelfUid.length == 0) {
+            [DYYYUtils showToast:@"请先手动给任意好友发一条私信\n（用于识别你的会话 ID）"];
+            DYYYShareLog(@"[DYYY] 续火花测试：缺少 gDYYYSelfUid");
+            return;
+        }
+
+        Class modelCls = %c(IESIMSendMessageModel);
+        Class textMsgCls = %c(AWEIMTextMessage);
+        Class senderCls = %c(IESIMMessageSender);
+        if (!modelCls || !textMsgCls || !senderCls) {
+            DYYYShareLog(@"[DYYY] 续火花测试：IM 组件不可用 model=%@ textMsg=%@ sender=%@",
+                         NSStringFromClass(modelCls), NSStringFromClass(textMsgCls), NSStringFromClass(senderCls));
             [DYYYUtils showToast:@"IM 组件不可用"];
             return;
         }
 
-        // 组装 shareList：所有【已勾选且抖音已捕获真实模型】的好友；其余跳过并汇总提示
-        NSMutableArray *shareList = [NSMutableArray array];
-        NSMutableArray *missingNames = [NSMutableArray array];
+        // 发送器实例：优先复用学习 hook 缓存的真实实例；裸建可能缺 sdkRoot/token
+        id sender = gDYYYRealMessageSender;
+        if (!sender) {
+            [DYYYUtils showToast:@"请先手动给任意好友发一条文字私信\n（用于初始化发送器）"];
+            DYYYShareLog(@"[DYYY] 续火花测试：gDYYYRealMessageSender 为空，需先手动发一条私信");
+            return;
+        }
+
+        // 遍历所有勾选好友，逐个构造并发送
+        NSUInteger sentCount = 0;
+        NSMutableArray *sentNames = [NSMutableArray array];
+        NSMutableArray *failNames = [NSMutableArray array];
         for (NSDictionary *f in friends) {
             NSString *uid = f[@"uid"];
             if (![uid isKindOfClass:[NSString class]] || uid.length == 0) {
@@ -847,76 +867,68 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             if (![uid isKindOfClass:[NSString class]] || uid.length == 0) continue;
             NSString *nickname = ([f[@"nickname"] isKindOfClass:[NSString class]] && [f[@"nickname"] length] > 0) ? f[@"nickname"] : uid;
 
-            id real = nil;
-            @synchronized(gDYYYRealShareModels) {
-                real = gDYYYRealShareModels[uid];
-            }
-            if (real) {
-                [shareList addObject:real];
-            } else {
-                [missingNames addObject:nickname];
-                DYYYShareLog(@"[DYYY] 续火花测试：好友 %@(%@) 无真实模型，跳过（需先打开其转发/私信界面）", nickname, uid);
+            @try {
+                NSString *convId = [NSString stringWithFormat:@"0:1:%@:%@", uid, gDYYYSelfUid];
+
+                // 文字消息对象（对照日志：originSendMessage=AWEIMTextMessage）
+                id textMsg = [[textMsgCls alloc] init];
+                // setContentText:/setContent: 在仓库头文件有声明（setContentText: 已确认），无声明场景用 KVC 兜底
+                if ([textMsg respondsToSelector:@selector(setContentText:)]) {
+                    [textMsg setContentText:text];
+                } else {
+                    @try {
+                        [textMsg setValue:text forKey:@"contentText"];
+                    } @catch (NSException *e) {
+                        DYYYShareLog(@"[DYYY] 续火花测试：AWEIMTextMessage 写文本失败 %@", e);
+                    }
+                }
+
+                // 内容字典（对照日志真实结构：keys=ai_ext/scene/aweType/related_share_video/mention_users/text/richTextInfos）
+                NSDictionary *contentDict = @{
+                    @"ai_ext" : @"{}",
+                    @"scene" : @"",
+                    @"aweType" : @(0),
+                    @"related_share_video" : @{},
+                    @"mention_users" : @[],
+                    @"text" : (text ?: @""),
+                    @"richTextInfos" : @[]
+                };
+
+                // 发送模型（setter 在头文件无声明，统一 KVC 写入，运行时解析）
+                id model = [[modelCls alloc] init];
+                @try { [model setValue:convId forKey:@"conversationId"]; } @catch (NSException *e) {}
+                @try { [model setValue:@(7) forKey:@"messageType"]; } @catch (NSException *e) {}
+                @try { [model setValue:contentDict forKey:@"messageContentDict"]; } @catch (NSException *e) {}
+                @try { [model setValue:textMsg forKey:@"originSendMessage"]; } @catch (NSException *e) {}
+
+                DYYYShareLog(@"[DYYY] 续火花测试：发送「%@」给 %@(%@) convId=%@", text, nickname, uid, convId);
+                // sendMessage: 头文件无声明，用 performSelector 调用（pragma 忽略 ARC 泄漏警告）
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+                [sender performSelector:NSSelectorFromString(@"sendMessage:") withObject:model];
+#pragma clang diagnostic pop
+                sentCount++;
+                [sentNames addObject:nickname];
+            } @catch (NSException *e) {
+                [failNames addObject:nickname];
+                DYYYShareLog(@"[DYYY] 续火花测试：好友 %@ 发送异常: %@", nickname, e);
             }
         }
 
-        if (shareList.count == 0) {
-            [DYYYUtils showToast:@"所选好友尚未捕获真实模型\n请先打开一次与他们的私信/转发界面"];
-            DYYYShareLog(@"[DYYY] 续火花测试：全部 %lu 位好友均无真实模型", (unsigned long)friends.count);
-            return;
-        }
-
-        // 文字载体：AWEIMShareAndForwardTextImpl，把编辑框文本写入（多候选 setter 探测）
-        id container = nil;
-        if (textImplCls) {
-            container = [[textImplCls alloc] init];
-            if ([container respondsToSelector:@selector(setContentText:)]) {
-                [container setContentText:text];
-            } else if ([container respondsToSelector:@selector(setText:)]) {
-                [container setText:text];
-            } else {
-                DYYYShareLog(@"[DYYY] 续火花测试：AWEIMShareAndForwardTextImpl 无文本 setter（setContentText:/setText: 均无）");
+        if (sentCount > 0) {
+            NSString *msg = [NSString stringWithFormat:@"已发送给 %lu 位好友（以私信实际收到为准）", (unsigned long)sentCount];
+            if (failNames.count > 0) {
+                msg = [msg stringByAppendingString:[NSString stringWithFormat:@"\n%lu 位失败", (unsigned long)failNames.count]];
             }
+            [DYYYUtils showToastShort:msg];
+        } else {
+            [DYYYUtils showToast:@"发送失败，请查看日志"];
         }
-
-        id req = [[reqCls alloc] init];
-        [req setShareList:shareList];
-        if (container) {
-            if ([req respondsToSelector:@selector(setContainers:)]) {
-                [req setContainers:@[ container ]];
-            }
-        }
-        if (container && [req respondsToSelector:@selector(setShareImpl:)]) {
-            [req setShareImpl:container];
-        }
-
-        id sender = [[senderCls alloc] init];
-        // 常驻持有：抖音异步处理期间保持存活；completion block 不捕获任何局部变量
-        gDYYYActiveShareRequest = req;
-        gDYYYActiveShareSender = sender;
-        gDYYYActiveShareList = shareList;
-        // 提示语在发送前构建，completion 不捕获任何局部变量（防野指针）
-        NSUInteger willSend = shareList.count;
-        NSUInteger skipped = missingNames.count;
-        NSString *doneMsg = [NSString stringWithFormat:@"已发送给 %lu 位好友（以私信实际收到为准）", (unsigned long)willSend];
-        if (skipped > 0) {
-            doneMsg = [doneMsg stringByAppendingString:[NSString stringWithFormat:@"\n%lu 位未捕获模型已跳过", (unsigned long)skipped]];
-        }
-        DYYYShareLog(@"[DYYY] 续火花测试：发送「%@」给 %lu 位好友（跳过 %lu 位无模型），以私信实际收到为准",
-                     text, (unsigned long)willSend, (unsigned long)skipped);
-        [sender sendMessageWithRequest:req completion:^(id __unsafe_unretained result, id __unsafe_unretained error) {
-            // 回调参数可能为未初始化栈值（野指针），绝不 dereference；回调即视为已提交，以私信实际收到为准
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [DYYYUtils showToastShort:doneMsg];
-                DYYYShareLog(@"[DYYY] 续火花测试：发送完成回调（以私信实际收到为准）");
-                gDYYYActiveShareRequest = nil;
-                gDYYYActiveShareSender = nil;
-                gDYYYActiveShareList = nil;
-            });
-        }];
     } @catch (NSException *e) {
         DYYYShareLog(@"[DYYY] 续火花测试异常: %@", e);
         [DYYYUtils showToast:@"发送异常，请重试"];
     }
+}
 }
 
 @end
@@ -1721,6 +1733,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 // 字段 getter 在仓库头文件无声明，统一用 KVC 读取（valueForKey 运行时解析，编译期不报错）
 %hook IESIMMessageSender
 - (id)sendMessage:(id)msg {
+    gDYYYRealMessageSender = self;  // 缓存抖音真实发送器实例（发送测试优先复用）
     id r = %orig;
     @try {
         DYYYShareLog(@"[DYYY] 学习私信: sendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
@@ -1734,6 +1747,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
     return r;
 }
 - (void)asyncSendMessage:(id)msg completion:(id)completion {
+    gDYYYRealMessageSender = self;  // 缓存抖音真实发送器实例（发送测试优先复用）
     %orig;
     @try {
         DYYYShareLog(@"[DYYY] 学习私信: asyncSendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
