@@ -1826,10 +1826,21 @@ static UIColor *DYYYSettingsSearchPlaceholderColor(BOOL usesLightBackground) {
     return sections;
 }
 
+- (void)applySectionsToViewModel:(NSArray *)sections {
+    self.viewModel.sectionDataArray = sections;
+    // sectionDataArray 的 getter hook 对 DYYY 创建的 viewModel 优先返回关联对象
+    // kDYYYViewModelSectionsKey（绕开抖音 39.9+ 无视 setter 的原实现）。若只改 setter
+    // 不更新关联对象，tableView reload 后读 getter 仍拿到初始 sections，搜索结果不生效。
+    // 仅对已挂关联对象的 viewModel 生效（首页显式挂载，子页在挂载搜索头时补挂）。
+    if (objc_getAssociatedObject(self.viewModel, &kDYYYViewModelSectionsKey)) {
+        objc_setAssociatedObject(self.viewModel, &kDYYYViewModelSectionsKey, sections, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
 - (void)searchTextDidChange:(UITextField *)textField {
     // 输入过程中不要反复叠加占位视图和列表的过渡动画，避免阻塞文字即时显示。
     [self updateSearchPlaceholderVisibilityAnimated:NO];
-    self.viewModel.sectionDataArray = [self sectionsForSearchText:[self trimmedSearchText]];
+    [self applySectionsToViewModel:[self sectionsForSearchText:[self trimmedSearchText]]];
     [self.settingsVC.tableView reloadData];
     [self updateNavigationGestureState];
 }
@@ -1850,7 +1861,7 @@ static UIColor *DYYYSettingsSearchPlaceholderColor(BOOL usesLightBackground) {
     self.searchTextField.text = @"";
     [self.searchTextField resignFirstResponder];
     [self updateSearchPlaceholderVisibilityAnimated:YES];
-    self.viewModel.sectionDataArray = self.originalSections;
+    [self applySectionsToViewModel:self.originalSections];
     [UIView transitionWithView:self.settingsVC.tableView
                       duration:0.18
                        options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
@@ -1964,6 +1975,13 @@ static UIColor *DYYYSettingsSearchPlaceholderColor(BOOL usesLightBackground) {
 static void DYYYAttachSettingsSearchHeader(AWESettingBaseViewController *settingsVC, AWESettingsViewModel *viewModel, NSArray *sections, NSArray<NSDictionary *> *searchEntries) {
     if (!settingsVC || !viewModel || sections.count == 0) {
         return;
+    }
+
+    // 统一把 sections 挂到 viewModel 关联对象：sectionDataArray getter hook 优先返回
+    // 关联对象，保证 tableView 数据与搜索过滤结果一致。首页已显式挂载，子页在此补挂，
+    // 行为统一（抖音 39.9+ 的原 getter 会无视 setter 重建，不挂则子页搜索无效）。
+    if (!objc_getAssociatedObject(viewModel, &kDYYYViewModelSectionsKey)) {
+        objc_setAssociatedObject(viewModel, &kDYYYViewModelSectionsKey, sections, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
     DYYYSettingsSearchCoordinator *coordinator =
