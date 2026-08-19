@@ -35,6 +35,7 @@ static void showIconOptionsDialog(NSString *title, UIImage *previewImage, NSStri
 @interface DYYYAutoMessageManager : NSObject
 + (void)presentFriendPicker;
 + (void)presentSparkFriendPicker;
++ (void)dyyySendSparkTest;
 @end
 
 #import "DYYYPickerDelegates.h"
@@ -693,7 +694,8 @@ static NSSet<NSString *> *DYYYInlineTextInputIdentifiers(void) {
           @"DYYYSelfTitle",
           @"DYYYSheetBlurTransparent", @"DYYYTabBarHeight", @"DYYYTimelineVerticalPosition", @"DYYYTopBarTransparent",
           @"DYYYEnableFloatClearButtonSize", @"DYYYSpeedButtonSize", @"DYYYSpeedSettings", @"DYYYAutoHideSpeedButtonTime",
-          @"DYYYSpeedButtonEdgeInset", @"DYYYClearButtonEdgeInset"
+          @"DYYYSpeedButtonEdgeInset", @"DYYYClearButtonEdgeInset",
+          @"DYYYAutoSparkMessage"
       ]];
     });
     return identifiers;
@@ -709,6 +711,7 @@ static NSString *DYYYInlineTextInputPlaceholder(NSString *identifier) {
         @"DYYYAutoHideSpeedButtonTime" : @"s",
         @"DYYYSpeedButtonEdgeInset" : @"0-100，0=贴死边",
         @"DYYYClearButtonEdgeInset" : @"0-100，0=贴死边",
+        @"DYYYAutoSparkMessage" : @"默认续火花",
         @"DYYYCommentContent" : @"不填则默认",
         @"DYYYVideoBGColor" : @"十六进制", @"DYYYDanmuColor" : @"十六进制或 random",
         @"DYYYLabelColor" : @"十六进制", @"DYYYProgressLabelColor" : @"十六进制"
@@ -772,6 +775,9 @@ static NSString *DYYYInlineTextInputCurrentValue(NSString *identifier) {
     }
     if ([identifier isEqualToString:@"DYYYRemoteConfigURL"]) {
         return DYYY_DEFAULT_ABTEST_URL;
+    }
+    if ([identifier isEqualToString:@"DYYYAutoSparkMessage"]) {
+        return @"续火花";
     }
     return @"";
 }
@@ -5903,7 +5909,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       AWESettingItemModel *manageFriendsItem = [DYYYSettingsHelper
           createSettingItem:@{
               @"identifier" : @"DYYYAutoMessageFriendsManage",
-              @"title" : @"选择互关好友",
+              @"title" : @"选择快捷分享好友",
               @"detail" : [NSString stringWithFormat:@"已选 %ld 位", (long)savedAutoMsgCount],
               @"imageName" : @"ic_personcircleclean_outlined_20",
               @"cellType" : @26
@@ -5930,9 +5936,27 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       NSMutableArray *sections = [NSMutableArray array];
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"快捷分享" items:autoMessageItems]];
 
-      // 自动续火花：主开关 + 选择互关好友（互关好友池复用「自动消息」的抓取，
+      // 自动续火花：选择好友 + 主开关 + 发送内容编辑框 + 发送测试（互关好友池复用「自动消息」抓取，
       // 但保存键独立 DYYYAutoSparkFriends，不污染自动消息已选列表）
       NSMutableArray<AWESettingItemModel *> *sparkItems = [NSMutableArray array];
+
+      // 选择续火花好友：打开续火花专属的好友选择弹窗（保存键 DYYYAutoSparkFriends）
+      // 按要求放在「自动续火花」主开关的上方
+      NSArray *savedSparkFriends = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkFriends"];
+      NSInteger savedSparkCount = [savedSparkFriends isKindOfClass:[NSArray class]] ? savedSparkFriends.count : 0;
+      AWESettingItemModel *sparkFriendsItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYAutoSparkFriendsManage",
+              @"title" : @"选择续火花好友",
+              @"detail" : [NSString stringWithFormat:@"已选 %ld 位", (long)savedSparkCount],
+              @"imageName" : @"ic_personcircleclean_outlined_20",
+              @"cellType" : @26
+          }];
+      sparkFriendsItem.isEnable = YES;
+      sparkFriendsItem.cellTappedBlock = ^{
+        [DYYYAutoMessageManager presentSparkFriendPicker];
+      };
+      [sparkItems addObject:sparkFriendsItem];
 
       // 主开关：开启后由后续自动化逻辑定时给所选好友发消息维持火花
       AWESettingItemModel *sparkItem = [DYYYSettingsHelper
@@ -5947,22 +5971,33 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       sparkItem.isEnable = YES;
       [sparkItems addObject:sparkItem];
 
-      // 选择互关好友：打开续火花专属的好友选择弹窗（保存键 DYYYAutoSparkFriends）
-      NSArray *savedSparkFriends = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkFriends"];
-      NSInteger savedSparkCount = [savedSparkFriends isKindOfClass:[NSArray class]] ? savedSparkFriends.count : 0;
-      AWESettingItemModel *sparkFriendsItem = [DYYYSettingsHelper
+      // 续火花发送内容：行内编辑框，默认「续火花」（持久化到 NSUserDefaults 的 DYYYAutoSparkMessage）
+      AWESettingItemModel *sparkMsgItem = [DYYYSettingsHelper
           createSettingItem:@{
-              @"identifier" : @"DYYYAutoSparkFriendsManage",
-              @"title" : @"选择互关好友",
-              @"detail" : [NSString stringWithFormat:@"已选 %ld 位", (long)savedSparkCount],
-              @"imageName" : @"ic_personcircleclean_outlined_20",
+              @"identifier" : @"DYYYAutoSparkMessage",
+              @"title" : @"续火花内容",
+              @"detail" : @"不填则默认续火花",
+              @"imageName" : @"ic_comment_outlined_20",
               @"cellType" : @26
           }];
-      sparkFriendsItem.isEnable = YES;
-      sparkFriendsItem.cellTappedBlock = ^{
-        [DYYYAutoMessageManager presentSparkFriendPicker];
+      sparkMsgItem.isEnable = YES;
+      [sparkItems addObject:sparkMsgItem];
+
+      // 发送测试：将编辑框内容发送给所选【全部】续火花好友（验证发送链路）
+      AWESettingItemModel *sparkSendItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYAutoSparkSendTest",
+              @"title" : @"发送测试",
+              @"subTitle" : @"发送给所选全部续火花好友",
+              @"detail" : @"",
+              @"imageName" : @"ic_msg_outlined_20",
+              @"cellType" : @26
+          }];
+      sparkSendItem.isEnable = YES;
+      sparkSendItem.cellTappedBlock = ^{
+        [DYYYAutoMessageManager dyyySendSparkTest];
       };
-      [sparkItems addObject:sparkFriendsItem];
+      [sparkItems addObject:sparkSendItem];
 
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"自动续火花" items:sparkItems]];
 

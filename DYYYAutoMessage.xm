@@ -771,7 +771,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             // 最终以私信实际收到为准。
             dispatch_async(dispatch_get_main_queue(), ^{
                 NSUInteger cnt = [gDYYYActiveShareList isKindOfClass:[NSArray class]] ? [gDYYYActiveShareList count] : 0;
-                [DYYYUtils showToastShort:[NSString stringWithFormat:@"已分享给 %lu 位互关好友", (unsigned long)cnt]];
+                [DYYYUtils showToastShort:[NSString stringWithFormat:@"已分享给 %lu 位好友", (unsigned long)cnt]];
                 DYYYShareLog(@"[DYYY] 分享流程完成（回调触发，以私信实际收到为准）");
                 // 分享成功：自动关闭分享面板
                 id panel = gDYYYQuickSharePanelVC;
@@ -799,6 +799,125 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     } @catch (NSException *e) {
         DYYYShareLog(@"[DYYY] 快捷分享点击异常: %@", e);
         [DYYYUtils showToast:@"分享异常，请重试"];
+    }
+}
+
+#pragma mark - 自动续火花：发送测试
+
+/// 自动续火花「发送测试」：将编辑框内容（默认「续火花」）发送给
+/// 「选择续火花好友」列表里【所有勾选】的好友（按用户需求，不是只发第一位）。
+///
+/// 发送链路（据解密 IPA 静态核对，全部为真实存在的抖音类/方法，无猜测）：
+///   · 接收者模型 AWEIMShareModel：必须用抖音真实构造的（学习 hook 按 uid 缓存），裸 [[alloc] init] 必崩；
+///   · 文字载体：AWEIMShareAndForwardTextImpl（与 AWEIMShareAndForwardAwemeImpl 并列的分享-文本 Impl）；
+///     文本通过 setContentText:/setText: 写入（探测多候选 setter，哪个响应用哪个）；
+///   · 发送器 IESIMShareAndForwardMessageSender（-sendMessageWithRequest:completion:），
+///     request 设置 shareList(全部好友模型) + containers(文本容器) + shareImpl(文本 Impl)。
+///   无真实模型的好友自动跳过并提示（需先打开一次其转发/私信界面以被 hook 捕获）。
++ (void)dyyySendSparkTest {
+    @try {
+        NSArray<NSDictionary *> *friends = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkFriendsKey];
+        if (![friends isKindOfClass:[NSArray class]] || friends.count == 0) {
+            [DYYYUtils showToast:@"请先在「选择续火花好友」中选择好友"];
+            return;
+        }
+
+        NSString *text = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
+        if (![text isKindOfClass:[NSString class]] || text.length == 0) {
+            text = @"续火花";
+        }
+
+        Class reqCls = %c(IESIMShareSendMessageRequest);
+        Class senderCls = %c(IESIMShareAndForwardMessageSender);
+        Class textImplCls = %c(AWEIMShareAndForwardTextImpl);
+        if (!reqCls || !senderCls) {
+            DYYYShareLog(@"[DYYY] 续火花测试：IM 组件不可用");
+            [DYYYUtils showToast:@"IM 组件不可用"];
+            return;
+        }
+
+        // 组装 shareList：所有【已勾选且抖音已捕获真实模型】的好友；其余跳过并汇总提示
+        NSMutableArray *shareList = [NSMutableArray array];
+        NSMutableArray *missingNames = [NSMutableArray array];
+        for (NSDictionary *f in friends) {
+            NSString *uid = f[@"uid"];
+            if (![uid isKindOfClass:[NSString class]] || uid.length == 0) {
+                uid = f[@"secUid"];
+            }
+            if (![uid isKindOfClass:[NSString class]] || uid.length == 0) continue;
+            NSString *nickname = ([f[@"nickname"] isKindOfClass:[NSString class]] && [f[@"nickname"] length] > 0) ? f[@"nickname"] : uid;
+
+            id real = nil;
+            @synchronized(gDYYYRealShareModels) {
+                real = gDYYYRealShareModels[uid];
+            }
+            if (real) {
+                [shareList addObject:real];
+            } else {
+                [missingNames addObject:nickname];
+                DYYYShareLog(@"[DYYY] 续火花测试：好友 %@(%@) 无真实模型，跳过（需先打开其转发/私信界面）", nickname, uid);
+            }
+        }
+
+        if (shareList.count == 0) {
+            [DYYYUtils showToast:@"所选好友尚未捕获真实模型\n请先打开一次与他们的私信/转发界面"];
+            DYYYShareLog(@"[DYYY] 续火花测试：全部 %lu 位好友均无真实模型", (unsigned long)friends.count);
+            return;
+        }
+
+        // 文字载体：AWEIMShareAndForwardTextImpl，把编辑框文本写入（多候选 setter 探测）
+        id container = nil;
+        if (textImplCls) {
+            container = [[textImplCls alloc] init];
+            if ([container respondsToSelector:@selector(setContentText:)]) {
+                [container setContentText:text];
+            } else if ([container respondsToSelector:@selector(setText:)]) {
+                [container setText:text];
+            } else if ([container respondsToSelector:@selector(setShareText:)]) {
+                [container setShareText:text];
+            } else {
+                DYYYShareLog(@"[DYYY] 续火花测试：AWEIMShareAndForwardTextImpl 无文本 setter（setContentText:/setText:/setShareText: 均无）");
+            }
+        }
+
+        id req = [[reqCls alloc] init];
+        [req setShareList:shareList];
+        if (container) {
+            if ([req respondsToSelector:@selector(setContainers:)]) {
+                [req setContainers:@[ container ]];
+            }
+        }
+        if (container && [req respondsToSelector:@selector(setShareImpl:)]) {
+            [req setShareImpl:container];
+        }
+
+        id sender = [[senderCls alloc] init];
+        // 常驻持有：抖音异步处理期间保持存活；completion block 不捕获任何局部变量
+        gDYYYActiveShareRequest = req;
+        gDYYYActiveShareSender = sender;
+        gDYYYActiveShareList = shareList;
+        // 提示语在发送前构建，completion 不捕获任何局部变量（防野指针）
+        NSUInteger willSend = shareList.count;
+        NSUInteger skipped = missingNames.count;
+        NSString *doneMsg = [NSString stringWithFormat:@"已发送给 %lu 位好友（以私信实际收到为准）", (unsigned long)willSend];
+        if (skipped > 0) {
+            doneMsg = [doneMsg stringByAppendingString:[NSString stringWithFormat:@"\n%lu 位未捕获模型已跳过", (unsigned long)skipped]];
+        }
+        DYYYShareLog(@"[DYYY] 续火花测试：发送「%@」给 %lu 位好友（跳过 %lu 位无模型），以私信实际收到为准",
+                     text, (unsigned long)willSend, (unsigned long)skipped);
+        [sender sendMessageWithRequest:req completion:^(id __unsafe_unretained result, id __unsafe_unretained error) {
+            // 回调参数可能为未初始化栈值（野指针），绝不 dereference；回调即视为已提交，以私信实际收到为准
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [DYYYUtils showToastShort:doneMsg];
+                DYYYShareLog(@"[DYYY] 续火花测试：发送完成回调（以私信实际收到为准）");
+                gDYYYActiveShareRequest = nil;
+                gDYYYActiveShareSender = nil;
+                gDYYYActiveShareList = nil;
+            });
+        }];
+    } @catch (NSException *e) {
+        DYYYShareLog(@"[DYYY] 续火花测试异常: %@", e);
+        [DYYYUtils showToast:@"发送异常，请重试"];
     }
 }
 
