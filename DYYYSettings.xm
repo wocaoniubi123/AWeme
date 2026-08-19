@@ -914,26 +914,43 @@ static void DYYYApplyInlineTextFieldToCell(AWESettingsTableViewCell *cell) {
     }
 
     itemModel.cellTappedBlock = nil;
-    UITextField *textField = objc_getAssociatedObject(cell, &kDYYYInlineTextFieldKey);
+    BOOL isMultiline = [identifier isEqualToString:@"DYYYAutoSparkMessage"];  // 续火花内容：多行编辑框
+    id inlineField = objc_getAssociatedObject(cell, &kDYYYInlineTextFieldKey);
     NSString *configuredIdentifier = objc_getAssociatedObject(cell, &kDYYYInlineTextFieldIdentifierKey);
-    if (!textField || ![configuredIdentifier isEqualToString:identifier]) {
+    if (!inlineField || ![configuredIdentifier isEqualToString:identifier]) {
         DYYYRemoveInlineTextField(cell);
-        textField = [[UITextField alloc] initWithFrame:CGRectMake(0.0, 0.0, 148.0, 32.0)];
-        textField.borderStyle = UITextBorderStyleNone;
-        textField.clearButtonMode = UITextFieldViewModeWhileEditing;
-        textField.textAlignment = NSTextAlignmentCenter;
-        textField.font = [UIFont systemFontOfSize:13.0];
-        textField.returnKeyType = UIReturnKeyDone;
-        textField.layer.cornerRadius = 6.0;
-        textField.layer.borderWidth = 0.5;
-        textField.layer.masksToBounds = YES;
-        [textField addTarget:cell action:@selector(dyyyInlineTextEditingDidBegin:) forControlEvents:UIControlEventEditingDidBegin];
-        [textField addTarget:cell action:@selector(dyyyInlineTextEditingDidEnd:) forControlEvents:UIControlEventEditingDidEnd];
-        [textField addTarget:cell action:@selector(dyyyInlineTextReturn:) forControlEvents:UIControlEventEditingDidEndOnExit];
-        [cell.contentView addSubview:textField];
-        objc_setAssociatedObject(cell, &kDYYYInlineTextFieldKey, textField, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (isMultiline) {
+            // 多行 UITextView：续火花内容专用（约 3 行，配 110pt 行高）
+            UITextView *textView = [[UITextView alloc] initWithFrame:CGRectMake(0.0, 0.0, 200.0, 76.0)];
+            textView.scrollEnabled = NO;
+            textView.textContainerInset = UIEdgeInsetsMake(8.0, 8.0, 8.0, 8.0);
+            textView.font = [UIFont systemFontOfSize:14.0];
+            textView.layer.cornerRadius = 8.0;
+            textView.layer.borderWidth = 0.5;
+            textView.layer.masksToBounds = YES;
+            textView.returnKeyType = UIReturnKeyDefault;
+            inlineField = textView;
+        } else {
+            UITextField *textField = [[UITextField alloc] initWithFrame:CGRectMake(0.0, 0.0, 148.0, 32.0)];
+            textField.borderStyle = UITextBorderStyleNone;
+            textField.clearButtonMode = UITextFieldViewModeWhileEditing;
+            textField.textAlignment = NSTextAlignmentCenter;
+            textField.font = [UIFont systemFontOfSize:13.0];
+            textField.returnKeyType = UIReturnKeyDone;
+            textField.layer.cornerRadius = 6.0;
+            textField.layer.borderWidth = 0.5;
+            textField.layer.masksToBounds = YES;
+            [textField addTarget:cell action:@selector(dyyyInlineTextEditingDidBegin:) forControlEvents:UIControlEventEditingDidBegin];
+            [textField addTarget:cell action:@selector(dyyyInlineTextEditingDidEnd:) forControlEvents:UIControlEventEditingDidEnd];
+            [textField addTarget:cell action:@selector(dyyyInlineTextReturn:) forControlEvents:UIControlEventEditingDidEndOnExit];
+            inlineField = textField;
+        }
+        [cell.contentView addSubview:(UIView *)inlineField];
+        objc_setAssociatedObject(cell, &kDYYYInlineTextFieldKey, inlineField, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(cell, &kDYYYInlineTextFieldIdentifierKey, identifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
     }
+    UITextField *textField = isMultiline ? nil : (UITextField *)inlineField;
+    UITextView *sparkTextView = isMultiline ? (UITextView *)inlineField : nil;
 
     NSString *placeholder = DYYYInlineTextInputPlaceholder(identifier);
     BOOL usesLightBackground = [DYYYUtils usesDouyinLightBackground];
@@ -952,6 +969,46 @@ static void DYYYApplyInlineTextFieldToCell(AWESettingsTableViewCell *cell) {
     textField.tintColor = textColor;
     textField.backgroundColor = fieldColor;
     textField.layer.borderColor = borderColor.CGColor;
+    if (sparkTextView) {
+        // 多行编辑框（续火花内容）：配置占位/颜色/文本
+        sparkTextView.text = DYYYInlineTextInputCurrentValue(identifier);
+        if (!sparkTextView.text.length) {
+            sparkTextView.text = placeholder;
+            sparkTextView.textColor = placeholderColor;
+        } else {
+            sparkTextView.textColor = textColor;
+        }
+        sparkTextView.tintColor = textColor;
+        sparkTextView.backgroundColor = fieldColor;
+        sparkTextView.layer.borderColor = borderColor.CGColor;
+        sparkTextView.keyboardAppearance = usesLightBackground ? UIKeyboardAppearanceDefault : UIKeyboardAppearanceDark;
+        sparkTextView.keyboardType = DYYYInlineTextInputKeyboardType(identifier);
+        sparkTextView.editable = itemModel.isEnable;
+        sparkTextView.alpha = itemModel.isEnable ? 1.0 : 0.35;
+        sparkTextView.delegate = (id<UITextViewDelegate>)cell;
+        if (sparkTextView.superview != cell.contentView) {
+            [sparkTextView removeFromSuperview];
+            [cell.contentView addSubview:sparkTextView];
+        }
+        if (cell.accessoryView == sparkTextView)
+            cell.accessoryView = nil;
+
+        CGFloat contentWidth = CGRectGetWidth(cell.contentView.bounds);
+        CGFloat fieldW = contentWidth - 24.0;
+        // 多行编辑框：置于标题下方，往下延伸（行高 110pt，编辑框高 72pt）
+        CGFloat fieldH = 72.0;
+        CGRect titleFrame = cell.titleLabel.superview ? [cell.titleLabel convertRect:cell.titleLabel.bounds toView:cell.contentView] : CGRectZero;
+        CGFloat topY = CGRectGetMaxY(titleFrame) > 8.0 ? CGRectGetMaxY(titleFrame) + 6.0 : 30.0;
+        CGFloat fieldY = topY;
+        if (fieldY + fieldH > CGRectGetHeight(cell.contentView.bounds)) {
+            fieldY = CGRectGetHeight(cell.contentView.bounds) - fieldH - 6.0;  // 底部兜底
+        }
+        sparkTextView.frame = CGRectMake(12.0, fieldY, fieldW, fieldH);
+        cell.accessoryType = UITableViewCellAccessoryNone;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        return;
+    }
+
     textField.keyboardAppearance = usesLightBackground ? UIKeyboardAppearanceDefault : UIKeyboardAppearanceDark;
     textField.keyboardType = DYYYInlineTextInputKeyboardType(identifier);
     textField.enabled = itemModel.isEnable;
@@ -2075,6 +2132,30 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     %orig;
 }
 
+// 续火花内容行加高：给多行编辑框留出空间（约 3 行高度）
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    CGFloat original = %orig;
+    @try {
+        if ([self respondsToSelector:@selector(viewModel)]) {
+            AWESettingsViewModel *vm = (AWESettingsViewModel *)[self viewModel];
+            NSArray *sections = [vm isKindOfClass:NSClassFromString(@"AWESettingsViewModel")] ? [vm valueForKey:@"sectionDataArray"] : nil;
+            if ([sections isKindOfClass:[NSArray class]]) {
+                for (AWESettingSectionModel *section in sections) {
+                    for (AWESettingItemModel *item in section.itemArray) {
+                        if ([item.identifier isEqualToString:@"DYYYAutoSparkMessage"]) {
+                            NSInteger row = [section.itemArray indexOfObject:item];
+                            if (indexPath.section == [sections indexOfObject:section] && indexPath.row == row) {
+                                return 110.0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } @catch (NSException *e) {}
+    return original;
+}
+
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     AWESettingsTableViewCell *cell = (AWESettingsTableViewCell *)[tableView cellForRowAtIndexPath:indexPath];
     AWESettingItemModel *itemModel = [cell isKindOfClass:%c(AWESettingsTableViewCell)] ? cell.itemModel : nil;
@@ -2177,6 +2258,31 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     }
     NSString *committedValue = DYYYCommitInlineTextInput(itemModel, textField.text);
     textField.text = committedValue ?: DYYYInlineTextInputCurrentValue(itemModel.identifier);
+}
+
+// UITextView delegate（多行编辑框：续火花内容）
+%new
+- (void)textViewDidBeginEditing:(UITextView *)textView {
+    UIResponder *responder = self;
+    while ((responder = responder.nextResponder)) {
+        if ([responder isKindOfClass:%c(AWESettingBaseViewController)]) {
+            AWESettingBaseViewController *settingsVC = (AWESettingBaseViewController *)responder;
+            [DYYYKeyboardAvoidanceCoordinator beginAvoidingInputView:textView inViewController:settingsVC scrollView:settingsVC.tableView];
+            break;
+        }
+    }
+}
+
+%new
+- (void)textViewDidEndEditing:(UITextView *)textView {
+    AWESettingItemModel *itemModel = self.itemModel;
+    NSString *configuredIdentifier = objc_getAssociatedObject(self, &kDYYYInlineTextFieldIdentifierKey);
+    if (!itemModel.isEnable || ![configuredIdentifier isEqualToString:itemModel.identifier]) {
+        textView.text = DYYYInlineTextInputCurrentValue(itemModel.identifier);
+        return;
+    }
+    NSString *committedValue = DYYYCommitInlineTextInput(itemModel, textView.text);
+    textView.text = committedValue ?: DYYYInlineTextInputCurrentValue(itemModel.identifier);
 }
 
 %new

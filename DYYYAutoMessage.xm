@@ -433,6 +433,14 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
             if (![nickname isKindOfClass:[NSString class]] || nickname.length == 0) {
                 nickname = uid;
             }
+            // 备注名（与昵称分离存储，用于列表/弹窗显示"昵称（备注）"）
+            NSString *remark = nil;
+            if ([model respondsToSelector:@selector(remarkName)]) {
+                id rn = [model remarkName];
+                if ([rn isKindOfClass:[NSString class]] && [rn length] > 0) {
+                    remark = rn;
+                }
+            }
             // 头像：优先 avatarThumb（AWEURLModel.originURLList），其次 avatarThumbModel（IESIMCodeGenUrlModel.uri/urlArray）
             NSString *avatar = @"";
             if ([model respondsToSelector:@selector(avatarThumb)]) {
@@ -489,6 +497,10 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
                         m[@"secUid"] = secUid;
                         needUpdate = YES;
                     }
+                    if (remark.length > 0 && [old[@"remark"] length] == 0) {
+                        m[@"remark"] = remark;
+                        needUpdate = YES;
+                    }
                     if (needUpdate) {
                         gDYYYMutualFriends[idx] = m;
                     }
@@ -497,7 +509,7 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
             }
             [gDYYYMutualFriendUids addObject:uid];
             // 收录全部关注用户，标记 isMutual；互关项在 UI 中默认勾选
-            [toAdd addObject:@{@"uid" : uid, @"secUid" : (secUid ?: @""), @"nickname" : nickname, @"avatar" : avatar, @"isMutual" : @(mutual)}];
+            [toAdd addObject:@{@"uid" : uid, @"secUid" : (secUid ?: @""), @"nickname" : nickname, @"remark" : (remark ?: @""), @"avatar" : avatar, @"isMutual" : @(mutual)}];
         }
         if (toAdd.count > 0) {
             [gDYYYMutualFriends addObjectsFromArray:toAdd];
@@ -541,7 +553,7 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
                 continue;
             }
             [gDYYYMutualFriendUids addObject:uidObj];
-            [toAdd addObject:@{@"uid" : uidObj, @"secUid" : @"", @"nickname" : uidObj, @"isMutual" : @YES}];
+            [toAdd addObject:@{@"uid" : uidObj, @"secUid" : @"", @"nickname" : uidObj, @"remark" : @"", @"isMutual" : @YES}];
         }
         if (toAdd.count > 0) {
             [gDYYYMutualFriends addObjectsFromArray:toAdd];
@@ -994,11 +1006,11 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             }
             [DYYYUtils showToastShort:msg];
         } else {
-            [DYYYUtils showToast:@"发送失败，请查看日志"];
+            [DYYYUtils showToastShort:@"发送失败，请查看日志"];
         }
     } @catch (NSException *e) {
         DYYYShareLog(@"[DYYY] 续火花测试异常: %@", e);
-        [DYYYUtils showToast:@"发送异常，请重试"];
+        [DYYYUtils showToastShort:@"发送异常，请重试"];
     }
 }
 
@@ -1305,7 +1317,13 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     NSDictionary *f = self.friends[indexPath.row];
     NSString *nickname = f[@"nickname"] ?: @"";
     NSString *uid = f[@"uid"] ?: @"";
-    cell.textLabel.text = nickname;
+    // 昵称后追加备注：昵称（备注）
+    NSString *remark = f[@"remark"];
+    if ([remark isKindOfClass:[NSString class]] && remark.length > 0 && ![remark isEqualToString:nickname]) {
+        cell.textLabel.text = [NSString stringWithFormat:@"%@（%@）", nickname, remark];
+    } else {
+        cell.textLabel.text = nickname;
+    }
     // 副标题：uid；若后续能拿到火花数据，追加 “· 火花 N 天(状态)”
     NSString *streak = f[@"streak"];
     cell.detailTextLabel.text = (streak.length > 0) ? [NSString stringWithFormat:@"%@ · %@", uid, streak] : uid;
