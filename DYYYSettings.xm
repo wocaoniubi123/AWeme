@@ -34,6 +34,7 @@ static void showIconOptionsDialog(NSString *title, UIImage *previewImage, NSStri
 // 自动消息功能：互关好友选择弹窗（实现见 DYYYAutoMessage.xm）
 @interface DYYYAutoMessageManager : NSObject
 + (void)presentFriendPicker;
++ (void)presentSparkFriendPicker;
 @end
 
 #import "DYYYPickerDelegates.h"
@@ -5929,19 +5930,40 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       NSMutableArray *sections = [NSMutableArray array];
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"快捷分享" items:autoMessageItems]];
 
-      // 自动续火花（占位）：未开放，灰色不可操作，后续有需要再增加功能
+      // 自动续火花：主开关 + 选择互关好友（互关好友池复用「自动消息」的抓取，
+      // 但保存键独立 DYYYAutoSparkFriends，不污染自动消息已选列表）
       NSMutableArray<AWESettingItemModel *> *sparkItems = [NSMutableArray array];
+
+      // 主开关：开启后由后续自动化逻辑定时给所选好友发消息维持火花
       AWESettingItemModel *sparkItem = [DYYYSettingsHelper
           createSettingItem:@{
               @"identifier" : @"DYYYSparkEnabled",
-              @"title" : @"自动续火花（未开放）",
-              @"subTitle" : @"敬请期待",
+              @"title" : @"自动续火花",
+              @"subTitle" : @"开启后自动维持与好友的火花",
               @"detail" : @"",
               @"imageName" : @"ic_msg_outlined_20",
               @"cellType" : @37
           }];
-      sparkItem.isEnable = NO; // 灰色不可操作
+      sparkItem.isEnable = YES;
       [sparkItems addObject:sparkItem];
+
+      // 选择互关好友：打开续火花专属的好友选择弹窗（保存键 DYYYAutoSparkFriends）
+      NSArray *savedSparkFriends = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkFriends"];
+      NSInteger savedSparkCount = [savedSparkFriends isKindOfClass:[NSArray class]] ? savedSparkFriends.count : 0;
+      AWESettingItemModel *sparkFriendsItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYAutoSparkFriendsManage",
+              @"title" : @"选择互关好友",
+              @"detail" : [NSString stringWithFormat:@"已选 %ld 位", (long)savedSparkCount],
+              @"imageName" : @"ic_personcircleclean_outlined_20",
+              @"cellType" : @26
+          }];
+      sparkFriendsItem.isEnable = YES;
+      sparkFriendsItem.cellTappedBlock = ^{
+        [DYYYAutoMessageManager presentSparkFriendPicker];
+      };
+      [sparkItems addObject:sparkFriendsItem];
+
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"自动续火花" items:sparkItems]];
 
       DYYYRegisterSearchSections(@"自动消息", sections);

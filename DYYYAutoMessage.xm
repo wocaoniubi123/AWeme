@@ -155,6 +155,8 @@
 
 static NSString *const kDYYYAutoMessageFriendsKey = @"DYYYAutoMessageFriends";
 static NSString *const kDYYYAutoMessageCacheKey = @"DYYYAutoMessageCache";
+// 自动续火花：独立的已选好友保存键（与「自动消息」互不污染）
+static NSString *const kDYYYAutoSparkFriendsKey = @"DYYYAutoSparkFriends";
 // 数据收录后广播，弹窗刷新列表（异步拉取回来后 UI 实时更新）
 static NSString *const kDYYYAMFriendsUpdatedNotification = @"DYYYAMFriendsUpdatedNotification";
 
@@ -271,6 +273,8 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 @property (nonatomic, strong) UILabel *emptyLabel;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *friends; // 全部已收录互关好友
 @property (nonatomic, strong) NSMutableSet<NSString *> *selectedUids;   // 当前勾选
+@property (nonatomic, copy) NSString *saveKey;   // 按用途区分的保存键（续火花 / 自动消息 各自独立）
+@property (nonatomic, copy) NSString *titleText; // 弹窗标题（按用途区分）
 @end
 
 #pragma mark - 管理器
@@ -281,8 +285,11 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 + (void)ingestUserModels:(NSArray *)models;
 + (void)ingestUidList:(NSArray *)uids;
 + (NSArray<NSDictionary *> *)savedSelectedFriends;
++ (NSArray<NSDictionary *> *)savedSelectedFriendsForKey:(NSString *)key;
 + (void)autoFetchFriendsWithCompletion:(void (^)(NSInteger added))completion;
 + (void)presentFriendPicker;
++ (void)presentFriendPickerForKey:(NSString *)key title:(NSString *)title;
++ (void)presentSparkFriendPicker;
 @end
 
 @implementation DYYYAutoMessageManager
@@ -445,7 +452,15 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 }
 
 + (NSArray<NSDictionary *> *)savedSelectedFriends {
-    id saved = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoMessageFriendsKey];
+    return [self savedSelectedFriendsForKey:kDYYYAutoMessageFriendsKey];
+}
+
+/// 按用途保存键读取已保存的已选好友（续火花 / 自动消息 各自独立）。
++ (NSArray<NSDictionary *> *)savedSelectedFriendsForKey:(NSString *)key {
+    if (![key isKindOfClass:[NSString class]] || key.length == 0) {
+        key = kDYYYAutoMessageFriendsKey;
+    }
+    id saved = [[NSUserDefaults standardUserDefaults] objectForKey:key];
     if ([saved isKindOfClass:[NSArray class]]) {
         return saved;
     }
@@ -638,12 +653,19 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 }
 
 + (void)presentFriendPicker {
+    [self presentFriendPickerForKey:kDYYYAutoMessageFriendsKey title:@"选择互关好友"];
+}
+
+/// 按用途打开好友选择弹窗（续火花 / 自动消息 复用同一弹窗与同一互关好友池，但保存键独立）。
++ (void)presentFriendPickerForKey:(NSString *)key title:(NSString *)title {
     UIViewController *top = topView();
     if (!top) {
         return;
     }
 
     DYYYAutoMessageFriendPickerViewController *picker = [[DYYYAutoMessageFriendPickerViewController alloc] init];
+    picker.saveKey = key;
+    picker.titleText = title;
     // 用 OverFullScreen 在 DYYY 自定义 overlay 设置页之上安全呈现，避免与系统 form sheet 冲突
     if (@available(iOS 13.0, *)) {
         picker.modalPresentationStyle = UIModalPresentationOverFullScreen;
@@ -651,6 +673,11 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         picker.modalPresentationStyle = UIModalPresentationFullScreen;
     }
     [top presentViewController:picker animated:YES completion:nil];
+}
+
+/// 自动续火花：打开续火花专属的好友选择弹窗（保存键 kDYYYAutoSparkFriendsKey）。
++ (void)presentSparkFriendPicker {
+    [self presentFriendPickerForKey:kDYYYAutoSparkFriendsKey title:@"选择续火花好友"];
 }
 
 // 快捷分享按钮点击：一键转发当前视频给已保存的互关好友（IM 私信）。
@@ -823,7 +850,8 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     self.friends = [NSMutableArray arrayWithArray:[DYYYAutoMessageManager mutualFriends]];
     self.selectedUids = [NSMutableSet set];
     // 只恢复之前保存的勾选，不默认勾选任何好友（用户要求：显示之前勾选保存的）
-    for (NSDictionary *f in [DYYYAutoMessageManager savedSelectedFriends]) {
+    NSString *restoreKey = (self.saveKey.length > 0) ? self.saveKey : kDYYYAutoMessageFriendsKey;
+    for (NSDictionary *f in [DYYYAutoMessageManager savedSelectedFriendsForKey:restoreKey]) {
         NSString *uid = f[@"uid"];
         if ([uid isKindOfClass:[NSString class]] && uid.length > 0) {
             [self.selectedUids addObject:uid];
@@ -848,7 +876,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
     // 标题
     UILabel *titleLabel = [[UILabel alloc] init];
-    titleLabel.text = @"选择互关好友";
+    titleLabel.text = (self.titleText.length > 0) ? self.titleText : @"选择互关好友";
     titleLabel.font = [UIFont boldSystemFontOfSize:18];
     titleLabel.textAlignment = NSTextAlignmentCenter;
     titleLabel.textColor = [UIColor labelColor];
@@ -1045,10 +1073,11 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         }
     }
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    [defaults setObject:[selected copy] forKey:kDYYYAutoMessageFriendsKey];
+    NSString *saveKey = (self.saveKey.length > 0) ? self.saveKey : kDYYYAutoMessageFriendsKey;
+    [defaults setObject:[selected copy] forKey:saveKey];
     [defaults synchronize];
     [self updateCountLabel];
-    [DYYYUtils showToastShort:[NSString stringWithFormat:@"已保存 %lu 位互关好友", (unsigned long)selected.count]];
+    [DYYYUtils showToastShort:[NSString stringWithFormat:@"已保存 %lu 位好友", (unsigned long)selected.count]];
     // 保存后立即关闭弹窗（用户需求：选择完直接返回）
     [self dismissViewControllerAnimated:YES completion:nil];
 }
