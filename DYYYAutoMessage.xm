@@ -1659,6 +1659,101 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 }
 %end
 
+// 私信通道学习 hook（续火花走私信，不走分享转发）：
+// 用户手动给好友发一条文字私信时，IESIMSendMessageModel 会被构造并填充
+// （initWithConversationId: / setMessageType: / setMessageContentDict: / setConversationId:），
+// 最后由 IESIMMessageSender 发送（sendMessage: / asyncSendMessage:completion:）。
+// 记录真实字段结构，用于精确构造续火花文字私信（messageType 数值、contentDict key、会话 ID 格式）。
+%hook IESIMSendMessageModel
+- (id)initWithConversationId:(NSString *)cid {
+    id obj = %orig;
+    @try {
+        DYYYShareLog(@"[DYYY] 学习私信: initWithConversationId=%@", (cid ?: @"(nil)"));
+    } @catch (NSException *e) {}
+    return obj;
+}
+- (void)setMessageType:(long long)t {
+    %orig;
+    @try {
+        DYYYShareLog(@"[DYYY] 学习私信: setMessageType=%lld", (long long)t);
+    } @catch (NSException *e) {}
+}
+- (void)setMessageContentDict:(NSDictionary *)d {
+    %orig;
+    @try {
+        NSArray *keys = [d isKindOfClass:[NSDictionary class]] ? [d allKeys] : @[];
+        DYYYShareLog(@"[DYYY] 学习私信: setMessageContentDict keys=%@", keys);
+        if ([d isKindOfClass:[NSDictionary class]]) {
+            for (id k in keys) {
+                id v = d[k];
+                DYYYShareLog(@"[DYYY] 学习私信:   contentDict[%@]=%@ (%@)", k, v, NSStringFromClass([v class]));
+            }
+        }
+    } @catch (NSException *e) {}
+}
+- (void)setConversationId:(NSString *)cid {
+    %orig;
+    @try {
+        DYYYShareLog(@"[DYYY] 学习私信: setConversationId=%@", (cid ?: @"(nil)"));
+    } @catch (NSException *e) {}
+}
+- (void)setOriginSendMessage:(id)msg {
+    %orig;
+    @try {
+        DYYYShareLog(@"[DYYY] 学习私信: setOriginSendMessage=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
+    } @catch (NSException *e) {}
+}
+- (void)setLocalExt:(NSDictionary *)d {
+    %orig;
+    @try {
+        DYYYShareLog(@"[DYYY] 学习私信: setLocalExt keys=%@", ([d isKindOfClass:[NSDictionary class]] ? [d allKeys] : @[]));
+    } @catch (NSException *e) {}
+}
+- (void)setSyncedExt:(NSDictionary *)d {
+    %orig;
+    @try {
+        DYYYShareLog(@"[DYYY] 学习私信: setSyncedExt keys=%@", ([d isKindOfClass:[NSDictionary class]] ? [d allKeys] : @[]));
+    } @catch (NSException *e) {}
+}
+%end
+
+// 私信发送器：记录 sendMessage: / asyncSendMessage:completion: 实际接收的消息对象类型与字段
+%hook IESIMMessageSender
+- (id)sendMessage:(id)msg {
+    id r = %orig;
+    @try {
+        DYYYShareLog(@"[DYYY] 学习私信: sendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
+        if ([msg respondsToSelector:@selector(messageContentDict)]) {
+            id cd = [msg messageContentDict];
+            DYYYShareLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
+        }
+        if ([msg respondsToSelector:@selector(messageType)]) {
+            DYYYShareLog(@"[DYYY] 学习私信:   msg.messageType=%lld", (long long)[msg messageType]);
+        }
+        if ([msg respondsToSelector:@selector(conversationId)]) {
+            DYYYShareLog(@"[DYYY] 学习私信:   msg.conversationId=%@", ([msg conversationId] ?: @"(nil)"));
+        }
+    } @catch (NSException *e) {}
+    return r;
+}
+- (void)asyncSendMessage:(id)msg completion:(id)completion {
+    %orig;
+    @try {
+        DYYYShareLog(@"[DYYY] 学习私信: asyncSendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
+        if ([msg respondsToSelector:@selector(messageContentDict)]) {
+            id cd = [msg messageContentDict];
+            DYYYShareLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
+        }
+        if ([msg respondsToSelector:@selector(messageType)]) {
+            DYYYShareLog(@"[DYYY] 学习私信:   msg.messageType=%lld", (long long)[msg messageType]);
+        }
+        if ([msg respondsToSelector:@selector(conversationId)]) {
+            DYYYShareLog(@"[DYYY] 学习私信:   msg.conversationId=%@", ([msg conversationId] ?: @"(nil)"));
+        }
+    } @catch (NSException *e) {}
+}
+%end
+
 // 分享面板 VC：记录 currentShareContext（构造 AWEIMShareAndForwardAwemeImpl 需注入分享上下文）。
 // 用 initWithShareContext: 构造入口（每次打开面板必触发），比 currentShareContext getter 可靠。
 %hook AWESharePanelViewController
