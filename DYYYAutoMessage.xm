@@ -1718,21 +1718,18 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 %end
 
 // 私信发送器：记录 sendMessage: / asyncSendMessage:completion: 实际接收的消息对象类型与字段
+// 字段 getter 在仓库头文件无声明，统一用 KVC 读取（valueForKey 运行时解析，编译期不报错）
 %hook IESIMMessageSender
 - (id)sendMessage:(id)msg {
     id r = %orig;
     @try {
         DYYYShareLog(@"[DYYY] 学习私信: sendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
-        if ([msg respondsToSelector:@selector(messageContentDict)]) {
-            id cd = [msg messageContentDict];
-            DYYYShareLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
-        }
-        if ([msg respondsToSelector:@selector(messageType)]) {
-            DYYYShareLog(@"[DYYY] 学习私信:   msg.messageType=%lld", (long long)[msg messageType]);
-        }
-        if ([msg respondsToSelector:@selector(conversationId)]) {
-            DYYYShareLog(@"[DYYY] 学习私信:   msg.conversationId=%@", ([msg conversationId] ?: @"(nil)"));
-        }
+        id cd = [msg valueForKey:@"messageContentDict"];
+        DYYYShareLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
+        id mt = [msg valueForKey:@"messageType"];
+        DYYYShareLog(@"[DYYY] 学习私信:   msg.messageType=%@", (mt ?: @"(nil)"));
+        id cid = [msg valueForKey:@"conversationId"];
+        DYYYShareLog(@"[DYYY] 学习私信:   msg.conversationId=%@", (cid ?: @"(nil)"));
     } @catch (NSException *e) {}
     return r;
 }
@@ -1740,16 +1737,12 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
     %orig;
     @try {
         DYYYShareLog(@"[DYYY] 学习私信: asyncSendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
-        if ([msg respondsToSelector:@selector(messageContentDict)]) {
-            id cd = [msg messageContentDict];
-            DYYYShareLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
-        }
-        if ([msg respondsToSelector:@selector(messageType)]) {
-            DYYYShareLog(@"[DYYY] 学习私信:   msg.messageType=%lld", (long long)[msg messageType]);
-        }
-        if ([msg respondsToSelector:@selector(conversationId)]) {
-            DYYYShareLog(@"[DYYY] 学习私信:   msg.conversationId=%@", ([msg conversationId] ?: @"(nil)"));
-        }
+        id cd = [msg valueForKey:@"messageContentDict"];
+        DYYYShareLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
+        id mt = [msg valueForKey:@"messageType"];
+        DYYYShareLog(@"[DYYY] 学习私信:   msg.messageType=%@", (mt ?: @"(nil)"));
+        id cid = [msg valueForKey:@"conversationId"];
+        DYYYShareLog(@"[DYYY] 学习私信:   msg.conversationId=%@", (cid ?: @"(nil)"));
     } @catch (NSException *e) {}
 }
 %end
