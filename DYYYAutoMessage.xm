@@ -831,9 +831,10 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         }
 
         // 自己 uid：会话 ID 需要（0:1:<对方>:<自己>），学习 hook 从 toSessionID 第 4 段提取
+        // （只要打开过私信/转发界面，AWEIMShareModel 学习即自动捕获，无需手动发送）
         if (![gDYYYSelfUid isKindOfClass:[NSString class]] || gDYYYSelfUid.length == 0) {
-            [DYYYUtils showToast:@"请先手动给任意好友发一条私信\n（用于识别你的会话 ID）"];
-            DYYYShareLog(@"[DYYY] 续火花测试：缺少 gDYYYSelfUid");
+            [DYYYUtils showToast:@"请先打开一次与好友的私信界面\n（用于自动识别你的会话 ID）"];
+            DYYYShareLog(@"[DYYY] 续火花测试：缺少 gDYYYSelfUid（需打开一次私信界面自动捕获）");
             return;
         }
 
@@ -847,12 +848,26 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             return;
         }
 
-        // 发送器实例：优先复用学习 hook 缓存的真实实例；裸建可能缺 sdkRoot/token
+        // 发送器实例：优先复用学习 hook 缓存的真实实例；无缓存则裸建并自动填充 SDK 属性
+        // （IESIMMessageSender 有 p_fillPropertyFromCurrentSDKIfNecessary，裸建后自动从当前 SDK 取 sdkRoot/token）
         id sender = gDYYYRealMessageSender;
         if (!sender) {
-            [DYYYUtils showToast:@"请先手动给任意好友发一条文字私信\n（用于初始化发送器）"];
-            DYYYShareLog(@"[DYYY] 续火花测试：gDYYYRealMessageSender 为空，需先手动发一条私信");
-            return;
+            sender = [[senderCls alloc] init];
+            if (sender && [sender respondsToSelector:@selector(p_fillPropertyFromCurrentSDKIfNecessary)]) {
+                @try {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+                    [sender performSelector:NSSelectorFromString(@"p_fillPropertyFromCurrentSDKIfNecessary")];
+#pragma clang diagnostic pop
+                } @catch (NSException *e) {
+                    DYYYShareLog(@"[DYYY] 续火花测试：sender 填充 SDK 属性异常（忽略继续）: %@", e);
+                }
+            }
+            if (!sender) {
+                [DYYYUtils showToast:@"IM 发送器初始化失败"];
+                DYYYShareLog(@"[DYYY] 续火花测试：sender 创建失败");
+                return;
+            }
         }
 
         // 遍历所有勾选好友，逐个构造并发送
@@ -928,7 +943,6 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         DYYYShareLog(@"[DYYY] 续火花测试异常: %@", e);
         [DYYYUtils showToast:@"发送异常，请重试"];
     }
-}
 }
 
 @end
