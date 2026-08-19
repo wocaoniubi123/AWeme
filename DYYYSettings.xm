@@ -90,6 +90,12 @@ static char kDYYYInlineTextFieldKey;
 static char kDYYYInlineTextFieldIdentifierKey;
 static char kDYYYSparkTitleLabelKey;      // 续火花内容：自定义标题 label（原生标题隐藏）
 static char kDYYYSparkTitleHiddenKey;     // 原生标题是否被隐藏（恢复用）
+
+// 续火花内容多行编辑框所在的 indexPath 集合（cellForRow 时标记，heightForRow 查询）
+static NSMutableSet<NSString *> *gDYYYMultilineRowKeys = nil;
+static inline NSString *DYYYRowKey(NSInteger section, NSInteger row) {
+    return [NSString stringWithFormat:@"%ld,%ld", (long)section, (long)row];
+}
 static char kDYYYArrowOriginalHiddenKey;
 static char kDYYYArrowOriginalAlphaKey;
 static char kDYYYArrowHiddenIdentifierKey;
@@ -956,8 +962,8 @@ static void DYYYApplyInlineTextFieldToCell(AWESettingsTableViewCell *cell) {
             textView.scrollEnabled = NO;
             textView.textContainerInset = UIEdgeInsetsMake(8.0, 8.0, 8.0, 8.0);
             textView.font = [UIFont systemFontOfSize:14.0];
-            textView.layer.cornerRadius = 8.0;
-            textView.layer.borderWidth = 0.5;
+            textView.layer.cornerRadius = 10.0;
+            textView.layer.borderWidth = 1.0;
             textView.layer.masksToBounds = YES;
             textView.returnKeyType = UIReturnKeyDefault;
             inlineField = textView;
@@ -990,9 +996,9 @@ static void DYYYApplyInlineTextFieldToCell(AWESettingsTableViewCell *cell) {
     UIColor *placeholderColor = usesLightBackground ? [UIColor colorWithRed:22.0 / 255.0 green:24.0 / 255.0 blue:35.0 / 255.0 alpha:0.46]
                                                       : [UIColor colorWithWhite:1.0 alpha:0.46];
     UIColor *fieldColor = usesLightBackground ? [UIColor colorWithRed:22.0 / 255.0 green:24.0 / 255.0 blue:35.0 / 255.0 alpha:0.05]
-                                                : [UIColor colorWithWhite:1.0 alpha:0.08];
+                                                : [UIColor colorWithWhite:1.0 alpha:0.18];
     UIColor *borderColor = usesLightBackground ? [UIColor colorWithRed:22.0 / 255.0 green:24.0 / 255.0 blue:35.0 / 255.0 alpha:0.14]
-                                                 : [UIColor colorWithWhite:1.0 alpha:0.18];
+                                                 : [UIColor colorWithWhite:1.0 alpha:0.40];
     textField.placeholder = placeholder;
     textField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:placeholder
                                                                       attributes:@{ NSForegroundColorAttributeName : placeholderColor }];
@@ -1023,7 +1029,8 @@ static void DYYYApplyInlineTextFieldToCell(AWESettingsTableViewCell *cell) {
         sparkTitle.text = sparkTitleText;
         sparkTitle.textColor = textColor;
         CGFloat contentWidth = CGRectGetWidth(cell.contentView.bounds);
-        sparkTitle.frame = CGRectMake(12.0, 8.0, contentWidth - 24.0, 20.0);
+        // 标题左上角：靠左、靠上
+        sparkTitle.frame = CGRectMake(16.0, 12.0, contentWidth - 32.0, 20.0);
 
         // 编辑框：占位文本（灰色）模拟 placeholder，有值时显示真实文本
         NSString *current = DYYYInlineTextInputCurrentValue(identifier);
@@ -1051,11 +1058,11 @@ static void DYYYApplyInlineTextFieldToCell(AWESettingsTableViewCell *cell) {
         if (cell.accessoryView == sparkTextView)
             cell.accessoryView = nil;
 
-        // 编辑框：标题下方，占满整行宽度，向下延伸（行高 110pt）
+        // 编辑框：标题下方（y=40 起），占满整行宽度，向下延伸（行高 120pt，留 8pt 底部）
         CGFloat fieldW = contentWidth - 24.0;
-        CGFloat fieldH = CGRectGetHeight(cell.contentView.bounds) - 36.0;
-        fieldH = MAX(fieldH, 60.0);
-        sparkTextView.frame = CGRectMake(12.0, 32.0, fieldW, fieldH);
+        CGFloat fieldH = CGRectGetHeight(cell.contentView.bounds) - 48.0;
+        fieldH = MAX(fieldH, 64.0);
+        sparkTextView.frame = CGRectMake(12.0, 40.0, fieldW, fieldH);
         cell.accessoryType = UITableViewCellAccessoryNone;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return;
@@ -2174,6 +2181,7 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     [DYYYKeyboardAvoidanceCoordinator restoreForViewController:self animated:NO];
     DYYYSettingsSearchCoordinator *coordinator = objc_getAssociatedObject(self, &kDYYYSettingsSearchCoordinatorKey);
     [coordinator restoreNavigationGestureState];
+    [gDYYYMultilineRowKeys removeAllObjects];  // 离开设置页清空索引记录
     %orig;
 }
 
@@ -2184,28 +2192,28 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     %orig;
 }
 
-// 续火花内容行加高：给多行编辑框留出空间（约 3 行高度）
+// 续火花内容行加高（120pt）：多行编辑框所在行
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     CGFloat original = %orig;
+    if (gDYYYMultilineRowKeys && [gDYYYMultilineRowKeys containsObject:DYYYRowKey(indexPath.section, indexPath.row)]) {
+        return 120.0;
+    }
+    return original;
+}
+
+// 标记续火花内容行（用于 heightForRow 查询）
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = %orig;
     @try {
-        if ([self respondsToSelector:@selector(viewModel)]) {
-            AWESettingsViewModel *vm = (AWESettingsViewModel *)[self viewModel];
-            NSArray *sections = [vm isKindOfClass:NSClassFromString(@"AWESettingsViewModel")] ? [vm valueForKey:@"sectionDataArray"] : nil;
-            if ([sections isKindOfClass:[NSArray class]]) {
-                for (AWESettingSectionModel *section in sections) {
-                    for (AWESettingItemModel *item in section.itemArray) {
-                        if ([item.identifier isEqualToString:@"DYYYAutoSparkMessage"]) {
-                            NSInteger row = [section.itemArray indexOfObject:item];
-                            if (indexPath.section == [sections indexOfObject:section] && indexPath.row == row) {
-                                return 110.0;
-                            }
-                        }
-                    }
-                }
+        if ([cell isKindOfClass:%c(AWESettingsTableViewCell)]) {
+            AWESettingItemModel *itemModel = ((AWESettingsTableViewCell *)cell).itemModel;
+            if ([itemModel.identifier isEqualToString:@"DYYYAutoSparkMessage"]) {
+                if (!gDYYYMultilineRowKeys) gDYYYMultilineRowKeys = [NSMutableSet set];
+                [gDYYYMultilineRowKeys addObject:DYYYRowKey(indexPath.section, indexPath.row)];
             }
         }
     } @catch (NSException *e) {}
-    return original;
+    return cell;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
