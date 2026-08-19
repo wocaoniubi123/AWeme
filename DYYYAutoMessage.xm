@@ -1394,10 +1394,26 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
 #pragma mark - 快捷分享（分享面板一键转发）
 
-// 日志已按用户要求移除（功能完善后不再写出日志文件）；保留空实现避免改动调用点
+// 日志（临时恢复用于真机校准文字发送链路）：NSLog + 沙盒 Documents/DYYYShare.log 双通道。
+// 校准完（确认文字 setter 真实类名后）再按用户要求移除写文件。
 static void DYYYShareLog(NSString *format, ...) {
-    // no-op：日志输出已删除
-    (void)format;
+    @try {
+        va_list args;
+        va_start(args, format);
+        NSString *msg = [[NSString alloc] initWithFormat:format arguments:args];
+        va_end(args);
+        NSLog(@"[DYYY] %@", msg);
+        NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/DYYYShare.log"];
+        NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [NSDate date], msg];
+        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
+        if (!fh) {
+            [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        } else {
+            [fh seekToEndOfFile];
+            [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
+            [fh closeFile];
+        }
+    } @catch (NSException *e) {}
 }
 
 // 快捷分享按钮样式：按抖音主题（isDarkMode）设置文字/边框/背景颜色，主题切换后可重刷
