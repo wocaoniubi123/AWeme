@@ -38,7 +38,8 @@
 - (id)uid; // 部分用户模型用 uid（小写）字段
 - (id)secUid; // 互关列表模型（IESIMCodeGenFamiliarUserModel）用小写 secUid
 - (id)nickName; // 昵称字段变体
-- (id)remarkName; // 备注名
+- (id)remarkName; // 备注名（IESIMCodeGenFamiliarUserModel）
+- (id)alias; // 备注名/别名（AWEUserModel）
 - (id)avatarThumbModel; // IESIMCodeGenUrlModel（互关列表头像）
 @end
 
@@ -425,21 +426,40 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
                 }
             }
             if (![nickname isKindOfClass:[NSString class]] || nickname.length == 0) {
-                // 备注名可作显示名
-                if ([model respondsToSelector:@selector(remarkName)]) {
-                    nickname = [model remarkName];
+                // 备注名可作显示名（AWEUserModel 用 alias，互关列表用 remarkName）
+                if ([model respondsToSelector:@selector(alias)]) {
+                    id al = [model alias];
+                    if ([al isKindOfClass:[NSString class]] && [al length] > 0) {
+                        nickname = al;
+                    }
+                }
+                if (![nickname isKindOfClass:[NSString class]] || nickname.length == 0) {
+                    if ([model respondsToSelector:@selector(remarkName)]) {
+                        nickname = [model remarkName];
+                    }
                 }
             }
             if (![nickname isKindOfClass:[NSString class]] || nickname.length == 0) {
                 nickname = uid;
             }
             // 备注名（与昵称分离存储，用于列表/弹窗显示"昵称（备注）"）
+            // 注意：AWEUserModel 用 alias，IESIMCodeGenFamiliarUserModel 用 remarkName，多候选提取
             NSString *remark = nil;
-            if ([model respondsToSelector:@selector(remarkName)]) {
+            if ([model respondsToSelector:@selector(alias)]) {
+                id al = [model alias];
+                if ([al isKindOfClass:[NSString class]] && [al length] > 0) {
+                    remark = al;
+                }
+            }
+            if (remark.length == 0 && [model respondsToSelector:@selector(remarkName)]) {
                 id rn = [model remarkName];
                 if ([rn isKindOfClass:[NSString class]] && [rn length] > 0) {
                     remark = rn;
                 }
+            }
+            // 排除"备注名与昵称相同"的冗余情况（alias 可能回退返回昵称）
+            if (remark.length > 0 && [remark isEqualToString:nickname]) {
+                remark = nil;
             }
             // 头像：优先 avatarThumb（AWEURLModel.originURLList），其次 avatarThumbModel（IESIMCodeGenUrlModel.uri/urlArray）
             NSString *avatar = @"";
