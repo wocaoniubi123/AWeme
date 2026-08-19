@@ -193,6 +193,63 @@ static NSMutableArray<NSDictionary *> *gDYYYMutualFriends = nil;
 // 去重集合（按 uid）
 static NSMutableSet<NSString *> *gDYYYMutualFriendUids = nil;
 
+/// 自动获取当前登录用户 uid（多级 fallback，不依赖任何手动操作）：
+/// 1) 学习 hook 已缓存的 gDYYYSelfUid（toSessionID 第 4 段）
+/// 2) IESIMUserService.currentUserID（IM 模块当前登录用户，IPA 确认真实方法）
+/// 3) AWEUserService.userID / currentLoginUser.userID（主 App 登录态）
+/// 4) NSUserDefaults suite com.aweme.storage 的 lastUserID（抖音持久化登录 uid）
+/// 任一途径拿到即返回并缓存；全部失败返回 nil（发送测试给出引导）。
+static NSString *DYYYAMSelfUid(void) {
+    if ([gDYYYSelfUid isKindOfClass:[NSString class]] && gDYYYSelfUid.length > 0) {
+        return gDYYYSelfUid;
+    }
+    NSString *uid = nil;
+    @try {
+        // 途径 2：IESIMUserService（IM 侧，最贴近私信场景）
+        Class imUserCls = %c(IESIMUserService);
+        if (imUserCls) {
+            id imUser = [[imUserCls alloc] init];
+            if (imUser) {
+                id v = [imUser valueForKey:@"currentUserID"];
+                if ([v isKindOfClass:[NSString class]] && [v length] > 0) uid = v;
+            }
+        }
+    } @catch (NSException *e) {}
+    if (uid.length == 0) {
+        @try {
+            // 途径 3：AWEUserService
+            Class userCls = %c(AWEUserService);
+            if (userCls) {
+                id svc = [[userCls alloc] init];
+                if (svc) {
+                    id v = [svc valueForKey:@"userID"];
+                    if (![v isKindOfClass:[NSString class]] || [v length] == 0) {
+                        id cu = [svc valueForKey:@"currentLoginUser"];
+                        if (cu) v = [cu valueForKey:@"userID"];
+                    }
+                    if ([v isKindOfClass:[NSString class]] && [v length] > 0) uid = v;
+                }
+            }
+        } @catch (NSException *e) {}
+    }
+    if (uid.length == 0) {
+        @try {
+            // 途径 4：NSUserDefaults suite（抖音持久化登录 uid）
+            NSUserDefaults *storage = [[NSUserDefaults alloc] initWithSuiteName:@"com.aweme.storage"];
+            id v = [storage objectForKey:@"lastUserID"];
+            if ([v isKindOfClass:[NSString class]] && [v length] > 0) {
+                uid = v;
+            } else if ([v isKindOfClass:[NSNumber class]]) {
+                uid = [v stringValue];
+            }
+        } @catch (NSException *e) {}
+    }
+    if (uid.length > 0) {
+        gDYYYSelfUid = uid;  // 缓存，下次直接命中
+    }
+    return uid;
+}
+
 static NSMutableArray<NSDictionary *> *DYYYAM_Cache(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
@@ -830,11 +887,11 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             text = @"续火花";
         }
 
-        // 自己 uid：会话 ID 需要（0:1:<对方>:<自己>），学习 hook 从 toSessionID 第 4 段提取
-        // （只要打开过私信/转发界面，AWEIMShareModel 学习即自动捕获，无需手动发送）
-        if (![gDYYYSelfUid isKindOfClass:[NSString class]] || gDYYYSelfUid.length == 0) {
-            [DYYYUtils showToast:@"请先打开一次与好友的私信界面\n（用于自动识别你的会话 ID）"];
-            DYYYShareLog(@"[DYYY] 续火花测试：缺少 gDYYYSelfUid（需打开一次私信界面自动捕获）");
+        // 自己 uid：会话 ID 需要（0:1:<对方>:<自己>），自动获取（IESIMUserService/AWEUserService/UserDefaults 多级 fallback）
+        NSString *selfUid = DYYYAMSelfUid();
+        if (selfUid.length == 0) {
+            [DYYYUtils showToast:@"无法获取当前登录账号\n请确认已登录抖音后重试"];
+            DYYYShareLog(@"[DYYY] 续火花测试：DYYYAMSelfUid 全部途径获取失败");
             return;
         }
 
@@ -883,7 +940,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             NSString *nickname = ([f[@"nickname"] isKindOfClass:[NSString class]] && [f[@"nickname"] length] > 0) ? f[@"nickname"] : uid;
 
             @try {
-                NSString *convId = [NSString stringWithFormat:@"0:1:%@:%@", uid, gDYYYSelfUid];
+                NSString *convId = [NSString stringWithFormat:@"0:1:%@:%@", uid, selfUid];
 
                 // 文字消息对象（对照日志：originSendMessage=AWEIMTextMessage）
                 id textMsg = [[textMsgCls alloc] init];
@@ -1695,6 +1752,16 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
     id obj = %orig;
     @try {
         DYYYShareLog(@"[DYYY] 学习私信: initWithConversationId=%@", (cid ?: @"(nil)"));
+        // 顺带提取 selfUid（会话 ID 格式 0:1:<对方>:<自己>，第 4 段是自己）
+        if ([cid isKindOfClass:[NSString class]] && cid.length > 0 && !gDYYYSelfUid) {
+            NSArray *parts = [cid componentsSeparatedByString:@":"];
+            if (parts.count >= 4) {
+                NSString *selfUid = parts[3];
+                if ([selfUid isKindOfClass:[NSString class]] && selfUid.length > 0) {
+                    gDYYYSelfUid = selfUid;
+                }
+            }
+        }
     } @catch (NSException *e) {}
     return obj;
 }
