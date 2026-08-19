@@ -873,10 +873,8 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 [container setContentText:text];
             } else if ([container respondsToSelector:@selector(setText:)]) {
                 [container setText:text];
-            } else if ([container respondsToSelector:@selector(setShareText:)]) {
-                [container setShareText:text];
             } else {
-                DYYYShareLog(@"[DYYY] 续火花测试：AWEIMShareAndForwardTextImpl 无文本 setter（setContentText:/setText:/setShareText: 均无）");
+                DYYYShareLog(@"[DYYY] 续火花测试：AWEIMShareAndForwardTextImpl 无文本 setter（setContentText:/setText: 均无）");
             }
         }
 
