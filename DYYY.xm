@@ -9166,27 +9166,14 @@ static BOOL DYYYApplyAvatarAuxiliaryActionSettingsForOwner(id owner) {
     return handled;
 }
 
-static char kDYYYAvatarFollowSettingsApplyingKey;
-
-static BOOL DYYYIsAvatarFollowSettingsApplying(UIView *view) {
-    return view && [objc_getAssociatedObject(view, &kDYYYAvatarFollowSettingsApplyingKey) boolValue];
-}
-
 static BOOL DYYYApplyAvatarFollowSettingsInView(UIView *view, UIView *rootView) {
     if (!view) {
         return NO;
     }
 
-    // 视图环防护：同一视图在递归中被重复处理时直接返回，避免无限递归导致栈溢出。
-    if (DYYYIsAvatarFollowSettingsApplying(view)) {
-        return NO;
-    }
-    objc_setAssociatedObject(view, &kDYYYAvatarFollowSettingsApplyingKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-
     BOOL hidePlus = DYYYGetBool(@"DYYYHideLOTAnimationView");
     BOOL removePlus = DYYYGetBool(@"DYYYHideFollowPromptView");
     if (!hidePlus && !removePlus) {
-        objc_setAssociatedObject(view, &kDYYYAvatarFollowSettingsApplyingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return NO;
     }
 
@@ -9220,8 +9207,6 @@ static BOOL DYYYApplyAvatarFollowSettingsInView(UIView *view, UIView *rootView) 
     for (UIView *subview in [view.subviews copy]) {
         handled = DYYYApplyAvatarFollowSettingsInView(subview, rootView) || handled;
     }
-
-    objc_setAssociatedObject(view, &kDYYYAvatarFollowSettingsApplyingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return handled;
 }
 
@@ -15949,9 +15934,7 @@ static Class tabBarButtonClass = nil;
     }
 
     if (isAvatarFollowScope) {
-        if (!DYYYIsAvatarFollowSettingsApplying(subview)) {
-            DYYYApplyAvatarFollowSettingsInView(subview, self);
-        }
+        DYYYApplyAvatarFollowSettingsInView(subview, self);
     }
 }
 
