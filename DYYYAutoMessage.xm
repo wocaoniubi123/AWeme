@@ -1167,7 +1167,8 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 } else {
                     [DYYYUtils showToastShort:msg];
                 }
-            } else {
+            } else if (failNames.count > 0) {
+                // 全部因「今日已发送」跳过时不提示（非失败）；有真实失败才提示
                 [DYYYUtils showToastShort:@"发送失败，请查看日志"];
             }
         }
