@@ -158,6 +158,8 @@ static NSString *const kDYYYAutoMessageFriendsKey = @"DYYYAutoMessageFriends";
 static NSString *const kDYYYAutoMessageCacheKey = @"DYYYAutoMessageCache";
 // 自动续火花：独立的已选好友保存键（与「自动消息」互不污染）
 static NSString *const kDYYYAutoSparkFriendsKey = @"DYYYAutoSparkFriends";
+// 自动续火花：禁止发送时间段保存键（勾选的时间段内禁止发送续火花私信）
+static NSString *const kDYYYAutoSparkForbiddenTimeSlotsKey = @"DYYYAutoSparkForbiddenTimeSlots";
 // 数据收录后广播，弹窗刷新列表（异步拉取回来后 UI 实时更新）
 static NSString *const kDYYYAMFriendsUpdatedNotification = @"DYYYAMFriendsUpdatedNotification";
 
@@ -337,6 +339,15 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 @property (nonatomic, copy) NSString *titleText; // 弹窗标题（按用途区分）
 @end
 
+// 禁止发送时间段选择弹窗（24 个整点时间段，可多选勾选）
+@interface DYYYTimeSlotPickerViewController : UIViewController <UITableViewDelegate, UITableViewDataSource>
+@property (nonatomic, strong) UIView *cardView;                          // 居中卡片容器
+@property (nonatomic, strong) UITableView *tableView;
+@property (nonatomic, strong) UILabel *countLabel;
+@property (nonatomic, strong) NSMutableArray<NSString *> *timeSlots;     // 24 个时间段
+@property (nonatomic, strong) NSMutableSet<NSString *> *selectedSlots;   // 当前勾选
+@end
+
 #pragma mark - 管理器
 
 @interface DYYYAutoMessageManager : NSObject
@@ -350,6 +361,8 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 + (void)presentFriendPicker;
 + (void)presentFriendPickerForKey:(NSString *)key title:(NSString *)title;
 + (void)presentSparkFriendPicker;
++ (void)presentTimeSlotPicker;
++ (BOOL)isInForbiddenTimeSlot;
 @end
 
 @implementation DYYYAutoMessageManager
@@ -771,6 +784,46 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     [self presentFriendPickerForKey:kDYYYAutoSparkFriendsKey title:@"选择续火花好友"];
 }
 
+/// 自动续火花：打开禁止发送时间段选择弹窗（24 个整点时间段，可多选勾选）。
++ (void)presentTimeSlotPicker {
+    UIViewController *top = topView();
+    if (!top) {
+        return;
+    }
+    DYYYTimeSlotPickerViewController *picker = [[DYYYTimeSlotPickerViewController alloc] init];
+    if (@available(iOS 13.0, *)) {
+        picker.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    } else {
+        picker.modalPresentationStyle = UIModalPresentationFullScreen;
+    }
+    [top presentViewController:picker animated:YES completion:nil];
+}
+
+/// 判断当前时刻是否落在已勾选的禁止发送时间段内（每个时间段覆盖 1 个整点小时）。
++ (BOOL)isInForbiddenTimeSlot {
+    NSArray *slots = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkForbiddenTimeSlotsKey];
+    if (![slots isKindOfClass:[NSArray class]] || slots.count == 0) {
+        return NO;
+    }
+    NSCalendar *cal = [NSCalendar currentCalendar];
+    NSInteger hour = [cal component:NSCalendarUnitHour fromDate:[NSDate date]];
+    for (id slot in slots) {
+        if (![slot isKindOfClass:[NSString class]]) {
+            continue;
+        }
+        // 格式 "HH:00-HH:00"，取起始小时判断（如 23:00-00:00 覆盖 23 点整点小时）
+        NSArray *parts = [slot componentsSeparatedByString:@"-"];
+        if (parts.count != 2) {
+            continue;
+        }
+        NSString *startStr = [parts[0] substringToIndex:MIN(2, [parts[0] length])];
+        if (startStr.length == 2 && startStr.integerValue == hour) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 // 快捷分享按钮点击：一键转发当前视频给已保存的互关好友（IM 私信）。
 // 关键（崩溃日志 162446/164005 证实）：抖音发送流程会对 shareList 里每个模型调用其方法（updateWithIMUser: 等），
 // 裸 [[AWEIMShareModel alloc] init] 缺内部状态必崩（EXC_BAD_ACCESS 0x103，两次完全一致）。
@@ -908,6 +961,13 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 ///   若发送器实例尚未捕获（用户没手动发过私信），提示先手动发一条以完成初始化。
 + (void)dyyySendSparkTest {
     @try {
+        // 禁止发送时间段判断：当前时刻落在已勾选时间段内则停止发送
+        if ([DYYYAutoMessageManager isInForbiddenTimeSlot]) {
+            [DYYYUtils showToast:@"当前处于禁止发送时间段，已停止发送"];
+            DYYYShareLog(@"[DYYY] 续火花测试：当前处于禁止发送时间段，已停止发送");
+            return;
+        }
+
         NSArray<NSDictionary *> *friends = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkFriendsKey];
         if (![friends isKindOfClass:[NSArray class]] || friends.count == 0) {
             [DYYYUtils showToast:@"请先在「选择续火花好友」中选择好友"];
@@ -1370,6 +1430,226 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     // 直接改当前 cell 的勾选态（即时同步，避免 reloadRows 整行重绘造成的取消勾选延迟/闪烁）
     UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
     cell.accessoryType = [self.selectedUids containsObject:uid] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    [self updateCountLabel];
+}
+
+@end
+
+#pragma mark - 禁止发送时间段选择弹窗
+
+@implementation DYYYTimeSlotPickerViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor clearColor];
+
+    // 24 个整点时间段：00:00-01:00 … 23:00-00:00
+    self.timeSlots = [NSMutableArray array];
+    for (NSInteger i = 0; i < 24; i++) {
+        NSInteger end = (i + 1) % 24;
+        [self.timeSlots addObject:[NSString stringWithFormat:@"%02ld:00-%02ld:00", (long)i, (long)end]];
+    }
+    self.selectedSlots = [NSMutableSet set];
+    NSArray *saved = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkForbiddenTimeSlotsKey];
+    if ([saved isKindOfClass:[NSArray class]]) {
+        for (id s in saved) {
+            if ([s isKindOfClass:[NSString class]]) {
+                [self.selectedSlots addObject:s];
+            }
+        }
+    }
+
+    // 半透明遮罩（点击空白处关闭）
+    UIView *backdrop = [[UIView alloc] init];
+    backdrop.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5];
+    backdrop.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:backdrop];
+    [backdrop addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onClose)]];
+
+    // 居中卡片
+    UIView *card = [[UIView alloc] init];
+    card.backgroundColor = [UIColor secondarySystemBackgroundColor];
+    card.layer.cornerRadius = 16;
+    card.clipsToBounds = YES;
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:card];
+    self.cardView = card;
+
+    // 标题
+    UILabel *titleLabel = [[UILabel alloc] init];
+    titleLabel.text = @"禁止发送时间段";
+    titleLabel.font = [UIFont boldSystemFontOfSize:18];
+    titleLabel.textAlignment = NSTextAlignmentCenter;
+    titleLabel.textColor = [UIColor labelColor];
+    titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:titleLabel];
+
+    // 计数标签
+    self.countLabel = [[UILabel alloc] init];
+    self.countLabel.textColor = [UIColor secondaryLabelColor];
+    self.countLabel.font = [UIFont systemFontOfSize:13];
+    [self updateCountLabel];
+    self.countLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:self.countLabel];
+
+    // 表格
+    self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
+    self.tableView.delegate = self;
+    self.tableView.dataSource = self;
+    self.tableView.tableFooterView = [[UIView alloc] init];
+    self.tableView.allowsMultipleSelection = NO;
+    self.tableView.rowHeight = 44;
+    self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.tableView.backgroundColor = card.backgroundColor;
+    [card addSubview:self.tableView];
+
+    // 底部按钮行（关闭 / 保存）
+    UIView *buttonRow = [[UIView alloc] init];
+    buttonRow.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:buttonRow];
+
+    UIView *sep = [[UIView alloc] init];
+    sep.backgroundColor = [UIColor separatorColor];
+    sep.translatesAutoresizingMaskIntoConstraints = NO;
+    [buttonRow addSubview:sep];
+
+    UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [closeBtn setTitle:@"关闭" forState:UIControlStateNormal];
+    [closeBtn.titleLabel setFont:[UIFont systemFontOfSize:17]];
+    [closeBtn addTarget:self action:@selector(onClose) forControlEvents:UIControlEventTouchUpInside];
+    closeBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [buttonRow addSubview:closeBtn];
+
+    UIButton *saveBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [saveBtn setTitle:@"保存" forState:UIControlStateNormal];
+    [saveBtn setTitleColor:[UIColor systemBlueColor] forState:UIControlStateNormal];
+    [saveBtn.titleLabel setFont:[UIFont boldSystemFontOfSize:17]];
+    [saveBtn addTarget:self action:@selector(onSave) forControlEvents:UIControlEventTouchUpInside];
+    saveBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [buttonRow addSubview:saveBtn];
+
+    // 入场动画初始态
+    card.alpha = 0;
+    card.transform = CGAffineTransformMakeScale(0.92, 0.92);
+
+    // 布局
+    CGFloat screenW = CGRectGetWidth([UIScreen mainScreen].bounds);
+    CGFloat maxW = MIN(340, screenW - 40);
+    NSMutableArray *c = [NSMutableArray array];
+    [c addObjectsFromArray:@[
+        // 遮罩
+        [backdrop.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [backdrop.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [backdrop.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [backdrop.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+
+        // 卡片居中
+        [card.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [card.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [card.widthAnchor constraintEqualToConstant:maxW],
+        [card.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:0.8],
+        [card.heightAnchor constraintLessThanOrEqualToConstant:520],
+
+        // 标题
+        [titleLabel.topAnchor constraintEqualToAnchor:card.topAnchor constant:16],
+        [titleLabel.centerXAnchor constraintEqualToAnchor:card.centerXAnchor],
+
+        // 计数行（标题下方）
+        [self.countLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [self.countLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:10],
+
+        // 表格
+        [self.tableView.topAnchor constraintEqualToAnchor:self.countLabel.bottomAnchor constant:8],
+        [self.tableView.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [self.tableView.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [self.tableView.bottomAnchor constraintEqualToAnchor:buttonRow.topAnchor],
+
+        // 按钮行
+        [buttonRow.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [buttonRow.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [buttonRow.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
+        [buttonRow.heightAnchor constraintEqualToConstant:52],
+
+        // 按钮行分隔线
+        [sep.topAnchor constraintEqualToAnchor:buttonRow.topAnchor],
+        [sep.leadingAnchor constraintEqualToAnchor:buttonRow.leadingAnchor],
+        [sep.trailingAnchor constraintEqualToAnchor:buttonRow.trailingAnchor],
+        [sep.heightAnchor constraintEqualToConstant:0.5],
+
+        // 关闭 / 保存
+        [closeBtn.leadingAnchor constraintEqualToAnchor:buttonRow.leadingAnchor constant:16],
+        [closeBtn.centerYAnchor constraintEqualToAnchor:buttonRow.centerYAnchor],
+        [saveBtn.trailingAnchor constraintEqualToAnchor:buttonRow.trailingAnchor constant:-16],
+        [saveBtn.centerYAnchor constraintEqualToAnchor:buttonRow.centerYAnchor],
+    ]];
+    NSLayoutConstraint *hEq = [card.heightAnchor constraintEqualToConstant:520];
+    hEq.priority = 999;
+    [c addObject:hEq];
+    [NSLayoutConstraint activateConstraints:c];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    // 居中卡片缩放淡入
+    [UIView animateWithDuration:0.2 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        self.cardView.alpha = 1;
+        self.cardView.transform = CGAffineTransformIdentity;
+    } completion:nil];
+}
+
+- (void)updateCountLabel {
+    self.countLabel.text = [NSString stringWithFormat:@"已选 %lu 段 / 共 24 段", (unsigned long)self.selectedSlots.count];
+}
+
+#pragma mark - 操作
+
+- (void)onSave {
+    NSArray *sorted = [[self.selectedSlots allObjects] sortedArrayUsingSelector:@selector(compare:)];
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setObject:sorted forKey:kDYYYAutoSparkForbiddenTimeSlotsKey];
+    [defaults synchronize];
+    [DYYYUtils showToastShort:@"已保存"];
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)onClose {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+#pragma mark - UITableView
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+    return 1;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return self.timeSlots.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    static NSString *cid = @"DYYYTimeSlotCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cid];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:cid];
+    }
+    NSString *slot = self.timeSlots[indexPath.row];
+    cell.textLabel.text = slot;
+    cell.textLabel.font = [UIFont systemFontOfSize:16];
+    cell.accessoryType = [self.selectedSlots containsObject:slot] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:NO];
+    NSString *slot = self.timeSlots[indexPath.row];
+    if ([self.selectedSlots containsObject:slot]) {
+        [self.selectedSlots removeObject:slot];
+    } else {
+        [self.selectedSlots addObject:slot];
+    }
+    // 直接改当前 cell 的勾选态（即时同步）
+    UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+    cell.accessoryType = [self.selectedSlots containsObject:slot] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     [self updateCountLabel];
 }
 

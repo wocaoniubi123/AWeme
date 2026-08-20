@@ -35,6 +35,7 @@ static void showIconOptionsDialog(NSString *title, UIImage *previewImage, NSStri
 @interface DYYYAutoMessageManager : NSObject
 + (void)presentFriendPicker;
 + (void)presentSparkFriendPicker;
++ (void)presentTimeSlotPicker;
 + (void)dyyySendSparkTest;
 @end
 
@@ -5966,6 +5967,24 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
         [DYYYAutoMessageManager presentSparkFriendPicker];
       };
       [sparkItems addObject:sparkFriendsItem];
+
+      // 禁止发送时间段：打开时间段选择弹窗（勾选后，该时段内禁止发送续火花私信）
+      // 按要求放在「选择续火花好友」下方
+      NSArray *savedTimeSlots = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkForbiddenTimeSlots"];
+      NSInteger savedSlotCount = [savedTimeSlots isKindOfClass:[NSArray class]] ? savedTimeSlots.count : 0;
+      AWESettingItemModel *sparkTimeSlotItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYAutoSparkForbiddenTimeSlots",
+              @"title" : @"禁止发送时间段",
+              @"detail" : [NSString stringWithFormat:@"已选 %ld 段", (long)savedSlotCount],
+              @"imageName" : @"ic_clock_outlined_20",
+              @"cellType" : @26
+          }];
+      sparkTimeSlotItem.isEnable = YES;
+      sparkTimeSlotItem.cellTappedBlock = ^{
+        [DYYYAutoMessageManager presentTimeSlotPicker];
+      };
+      [sparkItems addObject:sparkTimeSlotItem];
 
       // 主开关：开启后由后续自动化逻辑定时给所选好友发消息维持火花
       AWESettingItemModel *sparkItem = [DYYYSettingsHelper
