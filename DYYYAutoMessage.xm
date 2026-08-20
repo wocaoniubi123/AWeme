@@ -2238,7 +2238,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
         CGFloat listX = 20.0;
         CGFloat listY = 56.0;
         CGFloat listW = cvW - 40.0;
-        CGFloat listH = 150.0;
+        CGFloat listH = 164.0;
         UIScrollView *scrollView = [[UIScrollView alloc] initWithFrame:CGRectMake(listX, listY, listW, listH)];
         scrollView.backgroundColor = [DYYYUtils douyinOpaqueInputBackgroundColor];
         scrollView.layer.cornerRadius = 8;
