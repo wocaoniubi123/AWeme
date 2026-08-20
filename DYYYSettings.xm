@@ -1001,6 +1001,18 @@ static BOOL DYYYCellUsesInlineControl(AWESettingsTableViewCell *cell) {
 }
 
 // 颜色设置项：detail 显示 hex 时约束字体与宽度，避免与右侧箭头重叠
+static char kDYYYDetailMaxRightKey;
+static void (*DYYYOriginalUILabelSetFrame)(id, SEL, CGRect);
+static void DYYYSwizzledUILabelSetFrame(id self, SEL _cmd, CGRect frame) {
+    NSNumber *maxRight = objc_getAssociatedObject(self, &kDYYYDetailMaxRightKey);
+    if (maxRight) {
+        CGFloat limit = maxRight.doubleValue;
+        if (CGRectGetMaxX(frame) > limit) {
+            frame.size.width = MAX(limit - frame.origin.x, 0.0);
+        }
+    }
+    DYYYOriginalUILabelSetFrame(self, _cmd, frame);
+}
 static void DYYYConstrainColorDetailLabel(AWESettingsTableViewCell *cell) {
     NSString *identifier = cell.itemModel.identifier ?: @"";
     static NSSet *colorIdentifiers = nil;
@@ -1016,17 +1028,23 @@ static void DYYYConstrainColorDetailLabel(AWESettingsTableViewCell *cell) {
     }
     detail.font = [UIFont monospacedDigitSystemFontOfSize:12.0 weight:UIFontWeightRegular];
     detail.adjustsFontSizeToFitWidth = YES;
-    detail.minimumScaleFactor = 0.6;
+    detail.minimumScaleFactor = 0.5;
     detail.lineBreakMode = NSLineBreakByClipping;
     UIImageView *arrow = cell.arrowImageView;
-    if (arrow && arrow.superview) {
-        CGRect arrowFrame = [arrow convertRect:arrow.bounds toView:cell.contentView];
-        CGRect detailFrame = [detail convertRect:detail.bounds toView:cell.contentView];
-        CGFloat maxRight = CGRectGetMinX(arrowFrame) - 8.0;
-        if (CGRectGetMaxX(detailFrame) > maxRight) {
-            CGRect f = detail.frame;
-            CGFloat shrink = CGRectGetMaxX(detailFrame) - maxRight;
-            f.size.width = MAX(f.size.width - shrink, 0.0);
+    if (arrow && arrow.superview && detail.superview) {
+        UIView *sv = detail.superview;
+        CGRect arrowFrameInSv = [arrow convertRect:arrow.bounds toView:sv];
+        CGFloat maxRight = CGRectGetMinX(arrowFrameInSv) - 8.0;
+        static dispatch_once_t onceToken;
+        dispatch_once(&onceToken, ^{
+            Method m = class_getInstanceMethod([UILabel class], @selector(setFrame:));
+            DYYYOriginalUILabelSetFrame = (void (*)(id, SEL, CGRect))method_getImplementation(m);
+            method_setImplementation(m, (IMP)DYYYSwizzledUILabelSetFrame);
+        });
+        objc_setAssociatedObject(detail, &kDYYYDetailMaxRightKey, @(maxRight), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        CGRect f = detail.frame;
+        if (CGRectGetMaxX(f) > maxRight) {
+            f.size.width = MAX(maxRight - f.origin.x, 0.0);
             detail.frame = f;
         }
     }
@@ -2128,6 +2146,7 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
         if ([cell isKindOfClass:%c(AWESettingsTableViewCell)]) {
             DYYYApplyGeneratedSettingIconToCell(cell);
             DYYYApplyInlineControlsToCell(cell);
+            DYYYConstrainColorDetailLabel(cell);
         }
     }
 }
@@ -2159,6 +2178,7 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     %orig;
     DYYYApplyGeneratedSettingIconToCell(self);
     DYYYApplyInlineControlsToCell(self);
+    DYYYConstrainColorDetailLabel(self);
 }
 
 - (void)prepareForReuse {
@@ -2178,12 +2198,14 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     %orig;
     DYYYApplyGeneratedSettingIconToCell(self);
     DYYYApplyInlineControlsToCell(self);
+    DYYYConstrainColorDetailLabel(self);
 }
 
 - (void)updateSubviewsAfterLayout {
     %orig;
     DYYYApplyGeneratedSettingIconToCell(self);
     DYYYApplyInlineControlsToCell(self);
+    DYYYConstrainColorDetailLabel(self);
 }
 
 - (void)layoutSubviews {
