@@ -2218,7 +2218,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
         [self addSubview:self.blurView];
 
         CGFloat cvW = 320.0;
-        CGFloat cvH = 280.0;
+        CGFloat cvH = 288.0;
         self.contentView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, cvW, cvH)];
         CGFloat screenHeight = UIScreen.mainScreen.bounds.size.height;
         self.contentView.center = CGPointMake(self.frame.size.width / 2, screenHeight / 2);
@@ -2273,12 +2273,12 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
         }
         scrollView.contentSize = CGSizeMake(listW, MAX(y + 8.0, listH));
 
-        UIView *separator = [[UIView alloc] initWithFrame:CGRectMake(0, 220.0, cvW, 0.5)];
+        UIView *separator = [[UIView alloc] initWithFrame:CGRectMake(0, 228.0, cvW, 0.5)];
         separator.backgroundColor = [DYYYUtils douyinSeparatorColor];
         [self.contentView addSubview:separator];
 
         UIButton *closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
-        closeButton.frame = CGRectMake(0, 220.5, cvW, 55.5);
+        closeButton.frame = CGRectMake(0, 228.5, cvW, 55.5);
         closeButton.backgroundColor = [UIColor clearColor];
         [closeButton setTitle:@"关闭" forState:UIControlStateNormal];
         [closeButton setTitleColor:primaryText forState:UIControlStateNormal];

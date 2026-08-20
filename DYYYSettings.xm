@@ -2593,7 +2593,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
           @{
               @"identifier" : @"DYYYDanmuColor",
               @"title" : @"自定弹幕颜色",
-              @"detail" : @"",
+              @"detail" : @"十六进制",
               @"cellType" : @20,
               @"imageName" : @"ic_dansquarenut_outlined_20"
           },
@@ -2618,7 +2618,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       for (NSDictionary *dict in danmuSettings) {
           AWESettingItemModel *item = [DYYYSettingsHelper createSettingItem:dict cellTapHandlers:cellTapHandlers];
           if ([item.identifier isEqualToString:@"DYYYDanmuColor"]) {
-              item.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYDanmuColor"] ?: @"";
+              item.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYDanmuColor"] ?: @"十六进制";
               item.cellTappedBlock = DYYYColorPickerTapBlock(item, @"DYYYDanmuColor", @"自定弹幕颜色已保存");
           }
           [danmuItems addObject:item];
@@ -5425,7 +5425,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       AWESettingItemModel *speedColorItem = [[%c(AWESettingItemModel) alloc] init];
       speedColorItem.identifier = @"DYYYSpeedButtonColor";
       speedColorItem.title = @"快捷倍速按钮字体颜色";
-      speedColorItem.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYSpeedButtonColor"] ?: @"";
+      speedColorItem.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYSpeedButtonColor"] ?: @"十六进制";
       speedColorItem.type = 0;
       speedColorItem.svgIconImageName = @"ic_pensketch_outlined_20";
       speedColorItem.cellType = 20;
