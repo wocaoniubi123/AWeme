@@ -1190,10 +1190,8 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             } else if (failNames.count > 0) {
                 // 有真实发送失败才提示失败
                 [DYYYUtils showToastShort:@"发送失败，请查看日志"];
-            } else {
-                // 全部因「今日已发送」跳过：提示今日已发送
-                [DYYYUtils showToastShort:@"今日已发送"];
             }
+            // 全部因「今日已发送」跳过：自动发送时不提示
         }
     } @catch (NSException *e) {
         DYYYShareLog(@"[DYYY] 续火花发送异常: %@", e);
@@ -2223,7 +2221,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
         CGFloat cvH = 280.0;
         self.contentView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, cvW, cvH)];
         CGFloat screenHeight = UIScreen.mainScreen.bounds.size.height;
-        self.contentView.center = CGPointMake(self.frame.size.width / 2, screenHeight / 3);
+        self.contentView.center = CGPointMake(self.frame.size.width / 2, screenHeight / 2);
         self.originalFrame = self.contentView.frame;
         self.contentView.backgroundColor = [DYYYUtils douyinPanelBackgroundColor];
         self.contentView.layer.cornerRadius = 12;
