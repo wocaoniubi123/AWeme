@@ -6023,7 +6023,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
           createSettingItem:@{
               @"identifier" : @"DYYYAutoSparkMessage",
               @"title" : @"发送消息内容",
-              @"detail" : [NSString stringWithFormat:@"当前：%@", sparkMsgCurrent],
+              @"detail" : (sparkMsgCurrent ?: @""),
               @"imageName" : @"ic_comment_outlined_20",
               @"cellType" : @26
           }];
@@ -6044,7 +6044,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
             NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
             [defaults setObject:trimmed forKey:@"DYYYAutoSparkMessage"];
             [defaults synchronize];
-            sparkMsgItem.detail = [NSString stringWithFormat:@"当前：%@", trimmed];
+            sparkMsgItem.detail = trimmed;
             [sparkMsgItem refreshCell];
             [DYYYUtils showToastShort:@"已保存"];
         };

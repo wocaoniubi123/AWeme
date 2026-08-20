@@ -363,6 +363,8 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 + (void)presentSparkFriendPicker;
 + (void)presentTimeSlotPicker;
 + (BOOL)isInForbiddenTimeSlot;
++ (BOOL)hasSentSparkTodayForFriend:(NSString *)uid;
++ (void)markSparkSentTodayForFriend:(NSString *)uid;
 + (void)scheduleAutoSparkOnLaunch;
 + (void)autoSendSparkToSelectedFriends;
 @end
@@ -826,6 +828,39 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     return NO;
 }
 
+/// 指定好友今日是否已发送过（按 uid 记录最后发送日期，隔天 0 点后自动重置）。
++ (BOOL)hasSentSparkTodayForFriend:(NSString *)uid {
+    if (uid.length == 0) {
+        return NO;
+    }
+    NSDictionary *sendDates = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkFriendSendDates"];
+    NSString *lastDate = [sendDates isKindOfClass:[NSDictionary class]] ? sendDates[uid] : nil;
+    if (![lastDate isKindOfClass:[NSString class]] || lastDate.length == 0) {
+        return NO;
+    }
+    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+    fmt.dateFormat = @"yyyy-MM-dd";
+    NSString *today = [fmt stringFromDate:[NSDate date]];
+    return [lastDate isEqualToString:today];
+}
+
+/// 记录指定好友今日已发送（保存当天日期）。
++ (void)markSparkSentTodayForFriend:(NSString *)uid {
+    if (uid.length == 0) {
+        return;
+    }
+    NSMutableDictionary *sendDates = [NSMutableDictionary dictionary];
+    NSDictionary *saved = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkFriendSendDates"];
+    if ([saved isKindOfClass:[NSDictionary class]]) {
+        [sendDates addEntriesFromDictionary:saved];
+    }
+    NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+    fmt.dateFormat = @"yyyy-MM-dd";
+    sendDates[uid] = [fmt stringFromDate:[NSDate date]];
+    [[NSUserDefaults standardUserDefaults] setObject:sendDates forKey:@"DYYYAutoSparkFriendSendDates"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
 // 快捷分享按钮点击：一键转发当前视频给已保存的互关好友（IM 私信）。
 // 关键（崩溃日志 162446/164005 证实）：抖音发送流程会对 shareList 里每个模型调用其方法（updateWithIMUser: 等），
 // 裸 [[AWEIMShareModel alloc] init] 缺内部状态必崩（EXC_BAD_ACCESS 0x103，两次完全一致）。
@@ -1061,6 +1096,13 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 uid = f[@"secUid"];
             }
             if (![uid isKindOfClass:[NSString class]] || uid.length == 0) continue;
+
+            // 该好友今日已发送过则跳过（隔天 0 点后可继续）
+            if ([DYYYAutoMessageManager hasSentSparkTodayForFriend:uid]) {
+                DYYYShareLog(@"[DYYY] 续火花发送：好友 %@(%@) 今日已发送，跳过", f[@"nickname"], uid);
+                continue;
+            }
+
             NSString *nickname = ([f[@"nickname"] isKindOfClass:[NSString class]] && [f[@"nickname"] length] > 0) ? f[@"nickname"] : uid;
 
             @try {
@@ -1104,13 +1146,15 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 [sender performSelector:NSSelectorFromString(@"sendMessage:") withObject:model];
 #pragma clang diagnostic pop
                 sentCount++;
+                // 记录该好友今日已发送（隔天 0 点后可继续）
+                [DYYYAutoMessageManager markSparkSentTodayForFriend:uid];
             } @catch (NSException *e) {
                 [failNames addObject:nickname];
                 DYYYShareLog(@"[DYYY] 续火花发送：好友 %@ 发送异常: %@", nickname, e);
             }
         }
 
-        // 发送测试始终提示；自动发送仅在「发送成功提示」开启时提示（成功提示 1 秒后消失）
+        // 发送测试始终提示；自动发送仅在「发送成功提示」开启时提示（发送测试 0.5 秒，自动发送 1 秒）
         BOOL showResultToast = !silent || [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYAutoSparkSendResultToast"];
         if (showResultToast) {
             if (sentCount > 0) {
@@ -1118,7 +1162,11 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 if (failNames.count > 0) {
                     msg = [msg stringByAppendingString:[NSString stringWithFormat:@"\n%lu 位失败", (unsigned long)failNames.count]];
                 }
-                [DYYYUtils showToast:msg duration:1.0];
+                if (silent) {
+                    [DYYYUtils showToast:msg duration:1.0];
+                } else {
+                    [DYYYUtils showToastShort:msg];
+                }
             } else {
                 [DYYYUtils showToastShort:@"发送失败，请查看日志"];
             }
@@ -1147,7 +1195,8 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         _avatarView.contentMode = UIViewContentModeScaleAspectFill;
         _avatarView.clipsToBounds = YES;
         _avatarView.layer.cornerRadius = 20;
-        _avatarView.backgroundColor = [UIColor secondarySystemFillColor];
+        _avatarView.backgroundColor = [DYYYUtils isDarkMode] ? [UIColor colorWithWhite:1.0 alpha:15.0 / 255.0]
+                                                             : [UIColor colorWithWhite:0.0 alpha:8.0 / 255.0];
         [self.contentView addSubview:_avatarView];
         self.tintColor = [UIColor systemBlueColor];
     }
@@ -1176,6 +1225,15 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor clearColor];
 
+    // 背景自适应：按抖音主题（isDarkMode）设置卡片/文字/分隔线颜色
+    BOOL isDarkMode = [DYYYUtils isDarkMode];
+    UIColor *primaryText = isDarkMode ? [UIColor colorWithRed:230.0 / 255.0 green:230.0 / 255.0 blue:235.0 / 255.0 alpha:1.0]
+                                      : [UIColor colorWithRed:45.0 / 255.0 green:47.0 / 255.0 blue:56.0 / 255.0 alpha:1.0];
+    UIColor *secondaryText = isDarkMode ? [UIColor colorWithRed:160.0 / 255.0 green:160.0 / 255.0 blue:165.0 / 255.0 alpha:1.0]
+                                        : [UIColor colorWithRed:124.0 / 255.0 green:124.0 / 255.0 blue:130.0 / 255.0 alpha:1.0];
+    UIColor *cardBg = [DYYYUtils douyinPanelBackgroundColor];
+    UIColor *sepColor = [DYYYUtils douyinSeparatorColor];
+
     self.friends = [NSMutableArray arrayWithArray:[DYYYAutoMessageManager mutualFriends]];
     self.selectedUids = [NSMutableSet set];
     // 只恢复之前保存的勾选，不默认勾选任何好友（用户要求：显示之前勾选保存的）
@@ -1196,7 +1254,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
     // 居中卡片
     UIView *card = [[UIView alloc] init];
-    card.backgroundColor = [UIColor secondarySystemBackgroundColor];
+    card.backgroundColor = cardBg;
     card.layer.cornerRadius = 16;
     card.clipsToBounds = YES;
     card.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1208,13 +1266,13 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     titleLabel.text = (self.titleText.length > 0) ? self.titleText : @"选择互关好友";
     titleLabel.font = [UIFont boldSystemFontOfSize:18];
     titleLabel.textAlignment = NSTextAlignmentCenter;
-    titleLabel.textColor = [UIColor labelColor];
+    titleLabel.textColor = primaryText;
     titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [card addSubview:titleLabel];
 
     // 计数标签
     self.countLabel = [[UILabel alloc] init];
-    self.countLabel.textColor = [UIColor secondaryLabelColor];
+    self.countLabel.textColor = secondaryText;
     self.countLabel.font = [UIFont systemFontOfSize:13];
     [self updateCountLabel];
     self.countLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1228,14 +1286,14 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     self.tableView.allowsMultipleSelection = NO;
     self.tableView.rowHeight = 56; // 给圆形头像留高度
     self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.tableView.backgroundColor = card.backgroundColor;
+    self.tableView.backgroundColor = cardBg;
     [card addSubview:self.tableView];
 
     // 空状态提示
     self.emptyLabel = [[UILabel alloc] init];
     self.emptyLabel.numberOfLines = 0;
     self.emptyLabel.textAlignment = NSTextAlignmentCenter;
-    self.emptyLabel.textColor = [UIColor secondaryLabelColor];
+    self.emptyLabel.textColor = secondaryText;
     self.emptyLabel.font = [UIFont systemFontOfSize:14];
     self.emptyLabel.text = @"正在自动获取互关好友…\n若列表为空，请稍候片刻，或在抖音「朋友」列表停留后重试。";
     self.emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1247,12 +1305,13 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     [card addSubview:buttonRow];
 
     UIView *sep = [[UIView alloc] init];
-    sep.backgroundColor = [UIColor separatorColor];
+    sep.backgroundColor = sepColor;
     sep.translatesAutoresizingMaskIntoConstraints = NO;
     [buttonRow addSubview:sep];
 
     UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [closeBtn setTitle:@"关闭" forState:UIControlStateNormal];
+    [closeBtn setTitleColor:secondaryText forState:UIControlStateNormal];
     [closeBtn.titleLabel setFont:[UIFont systemFontOfSize:17]];
     [closeBtn addTarget:self action:@selector(onClose) forControlEvents:UIControlEventTouchUpInside];
     closeBtn.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1260,7 +1319,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
     UIButton *saveBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [saveBtn setTitle:@"保存" forState:UIControlStateNormal];
-    [saveBtn setTitleColor:[UIColor systemBlueColor] forState:UIControlStateNormal];
+    [saveBtn setTitleColor:primaryText forState:UIControlStateNormal];
     [saveBtn.titleLabel setFont:[UIFont boldSystemFontOfSize:17]];
     [saveBtn addTarget:self action:@selector(onSave) forControlEvents:UIControlEventTouchUpInside];
     saveBtn.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1431,6 +1490,11 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     if (!cell) {
         cell = [[DYYYAMFriendCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cid];
     }
+    BOOL isDarkMode = [DYYYUtils isDarkMode];
+    cell.textLabel.textColor = isDarkMode ? [UIColor colorWithRed:230.0 / 255.0 green:230.0 / 255.0 blue:235.0 / 255.0 alpha:1.0]
+                                          : [UIColor colorWithRed:45.0 / 255.0 green:47.0 / 255.0 blue:56.0 / 255.0 alpha:1.0];
+    cell.detailTextLabel.textColor = isDarkMode ? [UIColor colorWithRed:160.0 / 255.0 green:160.0 / 255.0 blue:165.0 / 255.0 alpha:1.0]
+                                                : [UIColor colorWithRed:124.0 / 255.0 green:124.0 / 255.0 blue:130.0 / 255.0 alpha:1.0];
     NSDictionary *f = self.friends[indexPath.row];
     NSString *nickname = f[@"nickname"] ?: @"";
     NSString *uid = f[@"uid"] ?: @"";
@@ -1480,6 +1544,15 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor clearColor];
 
+    // 背景自适应：按抖音主题（isDarkMode）设置卡片/文字/分隔线颜色
+    BOOL isDarkMode = [DYYYUtils isDarkMode];
+    UIColor *primaryText = isDarkMode ? [UIColor colorWithRed:230.0 / 255.0 green:230.0 / 255.0 blue:235.0 / 255.0 alpha:1.0]
+                                      : [UIColor colorWithRed:45.0 / 255.0 green:47.0 / 255.0 blue:56.0 / 255.0 alpha:1.0];
+    UIColor *secondaryText = isDarkMode ? [UIColor colorWithRed:160.0 / 255.0 green:160.0 / 255.0 blue:165.0 / 255.0 alpha:1.0]
+                                        : [UIColor colorWithRed:124.0 / 255.0 green:124.0 / 255.0 blue:130.0 / 255.0 alpha:1.0];
+    UIColor *cardBg = [DYYYUtils douyinPanelBackgroundColor];
+    UIColor *sepColor = [DYYYUtils douyinSeparatorColor];
+
     // 24 个整点时间段：00:00-01:00 … 23:00-00:00
     self.timeSlots = [NSMutableArray array];
     for (NSInteger i = 0; i < 24; i++) {
@@ -1505,7 +1578,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
     // 居中卡片
     UIView *card = [[UIView alloc] init];
-    card.backgroundColor = [UIColor secondarySystemBackgroundColor];
+    card.backgroundColor = cardBg;
     card.layer.cornerRadius = 16;
     card.clipsToBounds = YES;
     card.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1517,13 +1590,13 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     titleLabel.text = @"禁止发送时间段";
     titleLabel.font = [UIFont boldSystemFontOfSize:18];
     titleLabel.textAlignment = NSTextAlignmentCenter;
-    titleLabel.textColor = [UIColor labelColor];
+    titleLabel.textColor = primaryText;
     titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [card addSubview:titleLabel];
 
     // 计数标签
     self.countLabel = [[UILabel alloc] init];
-    self.countLabel.textColor = [UIColor secondaryLabelColor];
+    self.countLabel.textColor = secondaryText;
     self.countLabel.font = [UIFont systemFontOfSize:13];
     [self updateCountLabel];
     self.countLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1537,7 +1610,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     self.tableView.allowsMultipleSelection = NO;
     self.tableView.rowHeight = 44;
     self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.tableView.backgroundColor = card.backgroundColor;
+    self.tableView.backgroundColor = cardBg;
     [card addSubview:self.tableView];
 
     // 底部按钮行（关闭 / 保存）
@@ -1546,12 +1619,13 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     [card addSubview:buttonRow];
 
     UIView *sep = [[UIView alloc] init];
-    sep.backgroundColor = [UIColor separatorColor];
+    sep.backgroundColor = sepColor;
     sep.translatesAutoresizingMaskIntoConstraints = NO;
     [buttonRow addSubview:sep];
 
     UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [closeBtn setTitle:@"关闭" forState:UIControlStateNormal];
+    [closeBtn setTitleColor:secondaryText forState:UIControlStateNormal];
     [closeBtn.titleLabel setFont:[UIFont systemFontOfSize:17]];
     [closeBtn addTarget:self action:@selector(onClose) forControlEvents:UIControlEventTouchUpInside];
     closeBtn.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1559,7 +1633,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
     UIButton *saveBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [saveBtn setTitle:@"保存" forState:UIControlStateNormal];
-    [saveBtn setTitleColor:[UIColor systemBlueColor] forState:UIControlStateNormal];
+    [saveBtn setTitleColor:primaryText forState:UIControlStateNormal];
     [saveBtn.titleLabel setFont:[UIFont boldSystemFontOfSize:17]];
     [saveBtn addTarget:self action:@selector(onSave) forControlEvents:UIControlEventTouchUpInside];
     saveBtn.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1669,6 +1743,9 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:cid];
     }
+    BOOL isDarkMode = [DYYYUtils isDarkMode];
+    cell.textLabel.textColor = isDarkMode ? [UIColor colorWithRed:230.0 / 255.0 green:230.0 / 255.0 blue:235.0 / 255.0 alpha:1.0]
+                                          : [UIColor colorWithRed:45.0 / 255.0 green:47.0 / 255.0 blue:56.0 / 255.0 alpha:1.0];
     NSString *slot = self.timeSlots[indexPath.row];
     cell.textLabel.text = slot;
     cell.textLabel.font = [UIFont systemFontOfSize:16];
