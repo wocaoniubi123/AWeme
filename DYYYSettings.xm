@@ -2593,7 +2593,6 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
           @{
               @"identifier" : @"DYYYDanmuColor",
               @"title" : @"自定弹幕颜色",
-              @"subTitle" : @"点击使用颜色选择器设置弹幕颜色",
               @"detail" : @"",
               @"cellType" : @20,
               @"imageName" : @"ic_dansquarenut_outlined_20"
@@ -5426,7 +5425,6 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       AWESettingItemModel *speedColorItem = [[%c(AWESettingItemModel) alloc] init];
       speedColorItem.identifier = @"DYYYSpeedButtonColor";
       speedColorItem.title = @"快捷倍速按钮字体颜色";
-      speedColorItem.subTitle = @"点击使用颜色选择器设置字体颜色";
       speedColorItem.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYSpeedButtonColor"] ?: @"";
       speedColorItem.type = 0;
       speedColorItem.svgIconImageName = @"ic_pensketch_outlined_20";
