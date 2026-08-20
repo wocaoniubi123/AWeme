@@ -1022,8 +1022,13 @@ static void (^DYYYColorPickerTapBlock(AWESettingItemModel *item, NSString *prefK
             NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
             [defaults setObject:hex forKey:prefKey];
             [defaults synchronize];
-            // hex 显示在右侧 detail 区域
-            item.detail = hex;
+            // 自定弹幕颜色：hex 显示在副标题；其余颜色按钮显示在右侧 detail
+            if ([item.identifier isEqualToString:@"DYYYDanmuColor"]) {
+                item.subTitle = hex;
+                item.detail = @"";
+            } else {
+                item.detail = hex;
+            }
             [item refreshCell];
         };
         pickerDelegate.colorChangeBlock = ^(UIColor *color) {
@@ -2618,7 +2623,8 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       for (NSDictionary *dict in danmuSettings) {
           AWESettingItemModel *item = [DYYYSettingsHelper createSettingItem:dict cellTapHandlers:cellTapHandlers];
           if ([item.identifier isEqualToString:@"DYYYDanmuColor"]) {
-              item.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYDanmuColor"] ?: @"";
+              item.subTitle = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYDanmuColor"] ?: @"";
+              item.detail = @"";
               item.cellTappedBlock = DYYYColorPickerTapBlock(item, @"DYYYDanmuColor", @"自定弹幕颜色已保存");
           }
           [danmuItems addObject:item];
@@ -5425,7 +5431,8 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       AWESettingItemModel *speedColorItem = [[%c(AWESettingItemModel) alloc] init];
       speedColorItem.identifier = @"DYYYSpeedButtonColor";
       speedColorItem.title = @"快捷倍速按钮字体颜色";
-      speedColorItem.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYSpeedButtonColor"] ?: @"";
+      speedColorItem.subTitle = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYSpeedButtonColor"] ?: @"";
+      speedColorItem.detail = @"";
       speedColorItem.type = 0;
       speedColorItem.svgIconImageName = @"ic_pensketch_outlined_20";
       speedColorItem.cellType = 26;
@@ -5447,8 +5454,9 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
             NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
             [defaults setObject:hex forKey:@"DYYYSpeedButtonColor"];
             [defaults synchronize];
-            // hex 显示在右侧 detail 区域
-            speedColorItem.detail = hex;
+            // hex 显示在副标题
+            speedColorItem.subTitle = hex;
+            speedColorItem.detail = @"";
             [speedColorItem refreshCell];
             if (speedButton) {
               [speedButton dyyyApplyTitleColor];
