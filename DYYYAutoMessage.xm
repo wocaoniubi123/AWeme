@@ -1110,15 +1110,15 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             }
         }
 
-        // 发送测试始终提示；自动发送仅在「发送成功提示」开启时提示（showToastShort 0.5 秒后消失）
+        // 发送测试始终提示；自动发送仅在「发送成功提示」开启时提示（成功提示 1 秒后消失）
         BOOL showResultToast = !silent || [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYAutoSparkSendResultToast"];
         if (showResultToast) {
             if (sentCount > 0) {
-                NSString *msg = [NSString stringWithFormat:@"已发送给 %lu 位好友（以私信实际收到为准）", (unsigned long)sentCount];
+                NSString *msg = [NSString stringWithFormat:@"已发送给 %lu 位好友", (unsigned long)sentCount];
                 if (failNames.count > 0) {
                     msg = [msg stringByAppendingString:[NSString stringWithFormat:@"\n%lu 位失败", (unsigned long)failNames.count]];
                 }
-                [DYYYUtils showToastShort:msg];
+                [DYYYUtils showToast:msg duration:1.0];
             } else {
                 [DYYYUtils showToastShort:@"发送失败，请查看日志"];
             }

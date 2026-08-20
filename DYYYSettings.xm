@@ -6068,6 +6068,21 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       };
       [sparkItems addObject:sparkSendItem];
 
+      // 进入设置页时立即应用依赖禁用（自动续火花开关关闭时，子项第一时间置灰）
+      NSMutableArray<AWESettingItemModel *> *sparkDependentItems = [NSMutableArray array];
+      for (AWESettingItemModel *item in sparkItems) {
+          if (item != sparkItem) {
+              [sparkDependentItems addObject:item];
+          }
+      }
+      void (^refreshSparkDependentItems)(void) = ^{
+        for (AWESettingItemModel *item in sparkDependentItems) {
+            [DYYYSettingsHelper applyDependencyRulesForItem:item];
+            [item refreshCell];
+        }
+      };
+      refreshSparkDependentItems();
+
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"自动续火花" items:sparkItems]];
 
       DYYYRegisterSearchSections(@"自动消息", sections);
