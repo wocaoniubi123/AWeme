@@ -1090,6 +1090,10 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         // 遍历所有勾选好友，逐个构造并发送
         NSUInteger sentCount = 0;
         NSMutableArray *failNames = [NSMutableArray array];
+        NSMutableArray *statusRows = [NSMutableArray array];
+        UIColor *successColor = [UIColor colorWithRed:11.0 / 255.0 green:223.0 / 255.0 blue:154.0 / 255.0 alpha:1.0];
+        UIColor *failColor = [UIColor colorWithRed:255.0 / 255.0 green:80.0 / 255.0 blue:80.0 / 255.0 alpha:1.0];
+        UIColor *skippedColor = successColor;
         for (NSDictionary *f in friends) {
             NSString *uid = f[@"uid"];
             if (![uid isKindOfClass:[NSString class]] || uid.length == 0) {
@@ -1097,13 +1101,14 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             }
             if (![uid isKindOfClass:[NSString class]] || uid.length == 0) continue;
 
+            NSString *nickname = ([f[@"nickname"] isKindOfClass:[NSString class]] && [f[@"nickname"] length] > 0) ? f[@"nickname"] : uid;
+
             // 该好友今日已发送过则跳过（隔天 0 点后可继续）
             if ([DYYYAutoMessageManager hasSentSparkTodayForFriend:uid]) {
                 DYYYShareLog(@"[DYYY] 续火花发送：好友 %@(%@) 今日已发送，跳过", f[@"nickname"], uid);
+                [statusRows addObject:@{@"nickname" : nickname, @"statusText" : @"今日已发送", @"statusColor" : skippedColor}];
                 continue;
             }
-
-            NSString *nickname = ([f[@"nickname"] isKindOfClass:[NSString class]] && [f[@"nickname"] length] > 0) ? f[@"nickname"] : uid;
 
             @try {
                 NSString *convId = [NSString stringWithFormat:@"0:1:%@:%@", uid, selfUid];
@@ -1148,25 +1153,28 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 sentCount++;
                 // 记录该好友今日已发送（隔天 0 点后可继续）
                 [DYYYAutoMessageManager markSparkSentTodayForFriend:uid];
+                [statusRows addObject:@{@"nickname" : nickname, @"statusText" : @"发送成功", @"statusColor" : successColor}];
             } @catch (NSException *e) {
                 [failNames addObject:nickname];
+                [statusRows addObject:@{@"nickname" : nickname, @"statusText" : @"发送失败", @"statusColor" : failColor}];
                 DYYYShareLog(@"[DYYY] 续火花发送：好友 %@ 发送异常: %@", nickname, e);
             }
         }
 
-        // 发送测试始终提示；自动发送仅在「发送成功提示」开启时提示（发送测试 0.5 秒，自动发送 1 秒）
-        BOOL showResultToast = !silent || [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYAutoSparkSendResultToast"];
+        // 发送测试：弹出窗口显示每个好友的发送状态；自动发送仅在「发送成功提示」开启时提示（0.5 秒）
+        if (!silent) {
+            DYYYAMSendStatusView *statusView = [[DYYYAMSendStatusView alloc] initWithStatuses:statusRows];
+            [statusView show];
+            return;
+        }
+        BOOL showResultToast = [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYAutoSparkSendResultToast"];
         if (showResultToast) {
             if (sentCount > 0) {
                 NSString *msg = [NSString stringWithFormat:@"已发送给 %lu 位好友", (unsigned long)sentCount];
                 if (failNames.count > 0) {
                     msg = [msg stringByAppendingString:[NSString stringWithFormat:@"\n%lu 位失败", (unsigned long)failNames.count]];
                 }
-                if (silent) {
-                    [DYYYUtils showToast:msg duration:1.0];
-                } else {
-                    [DYYYUtils showToastShort:msg];
-                }
+                [DYYYUtils showToast:msg duration:1.0];
             } else if (failNames.count > 0) {
                 // 有真实发送失败才提示失败
                 [DYYYUtils showToastShort:@"发送失败，请查看日志"];
@@ -2180,6 +2188,139 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
     } @catch (NSException *e) {}
 }
 %end
+
+#pragma mark - 发送状态弹窗
+
+// 发送测试结果弹窗：尺寸与「发送消息内容」窗口一致（320x280），
+// 每行左侧昵称（备注）、右侧发送状态（右对齐），底部关闭按钮。
+@interface DYYYAMSendStatusView : UIView
+@property (nonatomic, strong) UIView *contentView;
+@property (nonatomic, strong) UIVisualEffectView *blurView;
+@property (nonatomic, assign) CGRect originalFrame;
+@property (nonatomic, copy) void (^onClose)(void);
+- (instancetype)initWithStatuses:(NSArray<NSDictionary *> *)statuses;
+- (void)show;
+- (void)dismiss;
+@end
+
+@implementation DYYYAMSendStatusView
+
+- (instancetype)initWithStatuses:(NSArray<NSDictionary *> *)statuses {
+    if (self = [super initWithFrame:UIScreen.mainScreen.bounds]) {
+        BOOL isDarkMode = [DYYYUtils isDarkMode];
+        UIColor *primaryText = isDarkMode ? [UIColor colorWithRed:230.0 / 255.0 green:230.0 / 255.0 blue:235.0 / 255.0 alpha:1.0]
+                                          : [UIColor colorWithRed:45.0 / 255.0 green:47.0 / 255.0 blue:56.0 / 255.0 alpha:1.0];
+        UIColor *secondaryText = isDarkMode ? [UIColor colorWithRed:160.0 / 255.0 green:160.0 / 255.0 blue:165.0 / 255.0 alpha:1.0]
+                                            : [UIColor colorWithRed:124.0 / 255.0 green:124.0 / 255.0 blue:130.0 / 255.0 alpha:1.0];
+        self.backgroundColor = [UIColor colorWithWhite:0 alpha:0.2];
+
+        self.blurView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:isDarkMode ? UIBlurEffectStyleDark : UIBlurEffectStyleLight]];
+        self.blurView.frame = self.bounds;
+        self.blurView.alpha = isDarkMode ? 0.3 : 0.2;
+        [self addSubview:self.blurView];
+
+        CGFloat cvW = 320.0;
+        CGFloat cvH = 280.0;
+        self.contentView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, cvW, cvH)];
+        CGFloat screenHeight = UIScreen.mainScreen.bounds.size.height;
+        self.contentView.center = CGPointMake(self.frame.size.width / 2, screenHeight / 3);
+        self.originalFrame = self.contentView.frame;
+        self.contentView.backgroundColor = [DYYYUtils douyinPanelBackgroundColor];
+        self.contentView.layer.cornerRadius = 12;
+        self.contentView.layer.masksToBounds = YES;
+        [self addSubview:self.contentView];
+
+        UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(20, 20, cvW - 40, 24)];
+        titleLabel.text = @"发送状态";
+        titleLabel.textColor = primaryText;
+        titleLabel.textAlignment = NSTextAlignmentLeft;
+        titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+        [self.contentView addSubview:titleLabel];
+
+        CGFloat listX = 20.0;
+        CGFloat listY = 56.0;
+        CGFloat listW = cvW - 40.0;
+        CGFloat listH = 150.0;
+        UIScrollView *scrollView = [[UIScrollView alloc] initWithFrame:CGRectMake(listX, listY, listW, listH)];
+        scrollView.backgroundColor = [DYYYUtils douyinOpaqueInputBackgroundColor];
+        scrollView.layer.cornerRadius = 8;
+        scrollView.showsVerticalScrollIndicator = YES;
+        [self.contentView addSubview:scrollView];
+
+        CGFloat rowH = 24.0;
+        CGFloat nameW = 180.0;
+        CGFloat statusW = listW - nameW - 20.0;
+        CGFloat y = 8.0;
+        for (NSDictionary *s in statuses) {
+            NSString *nickname = [s[@"nickname"] isKindOfClass:[NSString class]] ? s[@"nickname"] : @"";
+            NSString *statusText = [s[@"statusText"] isKindOfClass:[NSString class]] ? s[@"statusText"] : @"";
+            UIColor *statusColor = [s[@"statusColor"] isKindOfClass:[UIColor class]] ? s[@"statusColor"] : secondaryText;
+
+            UILabel *nameLabel = [[UILabel alloc] initWithFrame:CGRectMake(10, y, nameW, rowH)];
+            nameLabel.text = nickname;
+            nameLabel.font = [UIFont systemFontOfSize:13.0];
+            nameLabel.textColor = primaryText;
+            nameLabel.textAlignment = NSTextAlignmentLeft;
+            nameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+            [scrollView addSubview:nameLabel];
+
+            UILabel *statusLabel = [[UILabel alloc] initWithFrame:CGRectMake(10 + nameW, y, statusW, rowH)];
+            statusLabel.text = statusText;
+            statusLabel.font = [UIFont systemFontOfSize:13.0];
+            statusLabel.textColor = statusColor;
+            statusLabel.textAlignment = NSTextAlignmentRight;
+            [scrollView addSubview:statusLabel];
+
+            y += rowH;
+        }
+        scrollView.contentSize = CGSizeMake(listW, MAX(y + 8.0, listH));
+
+        UIView *separator = [[UIView alloc] initWithFrame:CGRectMake(0, 220.0, cvW, 0.5)];
+        separator.backgroundColor = [DYYYUtils douyinSeparatorColor];
+        [self.contentView addSubview:separator];
+
+        UIButton *closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        closeButton.frame = CGRectMake(0, 220.5, cvW, 55.5);
+        closeButton.backgroundColor = [UIColor clearColor];
+        [closeButton setTitle:@"关闭" forState:UIControlStateNormal];
+        [closeButton setTitleColor:primaryText forState:UIControlStateNormal];
+        [closeButton addTarget:self action:@selector(closeTapped) forControlEvents:UIControlEventTouchUpInside];
+        [self.contentView addSubview:closeButton];
+
+        [DYYYUtils prepareModalOverlayView:self contentView:self.contentView];
+    }
+    return self;
+}
+
+- (void)show {
+    UIWindow *window = [DYYYUtils getActiveWindow];
+    if (!window) {
+        window = UIApplication.sharedApplication.windows.firstObject;
+    }
+    if (!window) {
+        return;
+    }
+    [window addSubview:self];
+    [DYYYUtils animateModalOverlayViewIn:self contentView:self.contentView completion:nil];
+}
+
+- (void)dismiss {
+    [DYYYUtils animateModalOverlayViewOut:self
+                              contentView:self.contentView
+                               completion:^(__unused BOOL finished) {
+                                 [self removeFromSuperview];
+                               }];
+}
+
+- (void)closeTapped {
+    void (^closeAction)(void) = [self.onClose copy];
+    [self dismiss];
+    if (closeAction) {
+        closeAction();
+    }
+}
+
+@end
 
 // 私信通道学习 hook（续火花走私信，不走分享转发）：
 // 用户手动给好友发一条文字私信时，IESIMSendMessageModel 会被构造并填充

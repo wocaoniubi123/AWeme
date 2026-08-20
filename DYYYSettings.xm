@@ -1000,55 +1000,6 @@ static BOOL DYYYCellUsesInlineControl(AWESettingsTableViewCell *cell) {
     return options.superview != nil || textField != nil;
 }
 
-// 颜色设置项：detail 显示 hex 时约束字体与宽度，避免与右侧箭头重叠
-static char kDYYYDetailMaxRightKey;
-static void (*DYYYOriginalUILabelSetFrame)(id, SEL, CGRect);
-static void DYYYSwizzledUILabelSetFrame(id self, SEL _cmd, CGRect frame) {
-    NSNumber *maxRight = objc_getAssociatedObject(self, &kDYYYDetailMaxRightKey);
-    if (maxRight) {
-        CGFloat limit = maxRight.doubleValue;
-        if (CGRectGetMaxX(frame) > limit) {
-            frame.size.width = MAX(limit - frame.origin.x, 0.0);
-        }
-    }
-    DYYYOriginalUILabelSetFrame(self, _cmd, frame);
-}
-static void DYYYConstrainColorDetailLabel(AWESettingsTableViewCell *cell) {
-    NSString *identifier = cell.itemModel.identifier ?: @"";
-    static NSSet *colorIdentifiers = nil;
-    if (!colorIdentifiers) {
-        colorIdentifiers = [NSSet setWithObjects:@"DYYYProgressLabelColor", @"DYYYDanmuColor", @"DYYYLabelColor", @"DYYYVideoBGColor", @"DYYYSpeedButtonColor", nil];
-    }
-    if (![colorIdentifiers containsObject:identifier]) {
-        return;
-    }
-    UILabel *detail = cell.detailLabel;
-    if (!detail || detail.hidden || detail.text.length == 0) {
-        return;
-    }
-    detail.font = [UIFont monospacedDigitSystemFontOfSize:12.0 weight:UIFontWeightRegular];
-    detail.adjustsFontSizeToFitWidth = YES;
-    detail.minimumScaleFactor = 0.5;
-    detail.lineBreakMode = NSLineBreakByClipping;
-    UIImageView *arrow = cell.arrowImageView;
-    if (arrow && arrow.superview && detail.superview) {
-        UIView *sv = detail.superview;
-        CGRect arrowFrameInSv = [arrow convertRect:arrow.bounds toView:sv];
-        CGFloat maxRight = CGRectGetMinX(arrowFrameInSv) - 8.0;
-        static dispatch_once_t onceToken;
-        dispatch_once(&onceToken, ^{
-            Method m = class_getInstanceMethod([UILabel class], @selector(setFrame:));
-            DYYYOriginalUILabelSetFrame = (void (*)(id, SEL, CGRect))method_getImplementation(m);
-            method_setImplementation(m, (IMP)DYYYSwizzledUILabelSetFrame);
-        });
-        objc_setAssociatedObject(detail, &kDYYYDetailMaxRightKey, @(maxRight), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        CGRect f = detail.frame;
-        if (CGRectGetMaxX(f) > maxRight) {
-            f.size.width = MAX(maxRight - f.origin.x, 0.0);
-            detail.frame = f;
-        }
-    }
-}
 
 // 生成“弹出系统取色器”的 cellTappedBlock：选中后把 RRGGBBAA 写入偏好，刷新单元格
 static void (^DYYYColorPickerTapBlock(AWESettingItemModel *item, NSString *prefKey, NSString *toastMessage))(void) {
@@ -1071,7 +1022,15 @@ static void (^DYYYColorPickerTapBlock(AWESettingItemModel *item, NSString *prefK
             NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
             [defaults setObject:hex forKey:prefKey];
             [defaults synchronize];
-            item.detail = hex; // 在按钮上显示十六进制码（布局时约束宽度避免与右侧箭头重叠）
+            // hex 显示在副标题（标题下方），避免与右侧箭头重叠
+            if (item.subTitle.length > 0) {
+                NSArray *parts = [item.subTitle componentsSeparatedByString:@"\n"];
+                NSString *baseTitle = parts.firstObject ?: @"";
+                item.subTitle = [NSString stringWithFormat:@"%@\n#%@", baseTitle, hex];
+            } else {
+                item.subTitle = [NSString stringWithFormat:@"#%@", hex];
+            }
+            item.detail = @"";
             [item refreshCell];
         };
         pickerDelegate.colorChangeBlock = ^(UIColor *color) {
@@ -2146,7 +2105,6 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
         if ([cell isKindOfClass:%c(AWESettingsTableViewCell)]) {
             DYYYApplyGeneratedSettingIconToCell(cell);
             DYYYApplyInlineControlsToCell(cell);
-            DYYYConstrainColorDetailLabel(cell);
         }
     }
 }
@@ -2178,7 +2136,6 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     %orig;
     DYYYApplyGeneratedSettingIconToCell(self);
     DYYYApplyInlineControlsToCell(self);
-    DYYYConstrainColorDetailLabel(self);
 }
 
 - (void)prepareForReuse {
@@ -2198,21 +2155,18 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     %orig;
     DYYYApplyGeneratedSettingIconToCell(self);
     DYYYApplyInlineControlsToCell(self);
-    DYYYConstrainColorDetailLabel(self);
 }
 
 - (void)updateSubviewsAfterLayout {
     %orig;
     DYYYApplyGeneratedSettingIconToCell(self);
     DYYYApplyInlineControlsToCell(self);
-    DYYYConstrainColorDetailLabel(self);
 }
 
 - (void)layoutSubviews {
     %orig;
     DYYYApplyGeneratedSettingIconToCell(self);
     DYYYApplyInlineControlsToCell(self);
-    DYYYConstrainColorDetailLabel(self);
 }
 
 %new
@@ -2628,7 +2582,11 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
               };
           }
           if ([item.identifier isEqualToString:@"DYYYProgressLabelColor"]) {
-              item.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYProgressLabelColor"] ?: @"";
+              NSString *savedHex = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYProgressLabelColor"];
+              if (savedHex.length > 0) {
+                  item.subTitle = [NSString stringWithFormat:@"%@\n#%@", (item.subTitle ?: @""), savedHex];
+              }
+              item.detail = @"";
               item.cellTappedBlock = DYYYColorPickerTapBlock(item, @"DYYYProgressLabelColor", @"进度标签颜色已保存");
           }
           [progressItems addObject:item];
@@ -2672,7 +2630,11 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       for (NSDictionary *dict in danmuSettings) {
           AWESettingItemModel *item = [DYYYSettingsHelper createSettingItem:dict cellTapHandlers:cellTapHandlers];
           if ([item.identifier isEqualToString:@"DYYYDanmuColor"]) {
-              item.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYDanmuColor"] ?: @"";
+              NSString *savedHex = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYDanmuColor"];
+              if (savedHex.length > 0) {
+                  item.subTitle = [NSString stringWithFormat:@"%@\n#%@", (item.subTitle ?: @""), savedHex];
+              }
+              item.detail = @"";
               item.cellTappedBlock = DYYYColorPickerTapBlock(item, @"DYYYDanmuColor", @"自定弹幕颜色已保存");
           }
           [danmuItems addObject:item];
@@ -2805,7 +2767,11 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
               };
           }
           if ([item.identifier isEqualToString:@"DYYYLabelColor"]) {
-              item.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYLabelColor"] ?: @"";
+              NSString *savedHex = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYLabelColor"];
+              if (savedHex.length > 0) {
+                  item.subTitle = [NSString stringWithFormat:@"%@\n#%@", (item.subTitle ?: @""), savedHex];
+              }
+              item.detail = @"";
               item.cellTappedBlock = DYYYColorPickerTapBlock(item, @"DYYYLabelColor", @"属地标签颜色已保存");
           }
           [areaLabelItems addObject:item];
@@ -3241,7 +3207,11 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       for (NSDictionary *dict in homeLayoutSettings) {
           AWESettingItemModel *item = [DYYYSettingsHelper createSettingItem:dict cellTapHandlers:cellTapHandlers];
           if ([item.identifier isEqualToString:@"DYYYVideoBGColor"]) {
-              item.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYVideoBGColor"] ?: @"";
+              NSString *savedHex = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYVideoBGColor"];
+              if (savedHex.length > 0) {
+                  item.subTitle = [NSString stringWithFormat:@"%@\n#%@", (item.subTitle ?: @""), savedHex];
+              }
+              item.detail = @"";
               item.cellTappedBlock = DYYYColorPickerTapBlock(item, @"DYYYVideoBGColor", @"视频背景颜色已保存");
           }
           [homeLayoutItems addObject:item];
@@ -5479,7 +5449,13 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       AWESettingItemModel *speedColorItem = [[%c(AWESettingItemModel) alloc] init];
       speedColorItem.identifier = @"DYYYSpeedButtonColor";
       speedColorItem.title = @"快捷倍速按钮字体颜色";
-      speedColorItem.detail = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYSpeedButtonColor"] ?: @""; // 显示十六进制码（布局时约束宽度避免与右侧箭头重叠）
+      speedColorItem.subTitle = @"点击使用颜色选择器设置字体颜色";
+      speedColorItem.detail = @"";
+      // 初始化时把 hex 显示到副标题（标题下方），避免与右侧箭头重叠
+      NSString *speedHex = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYSpeedButtonColor"];
+      if (speedHex.length > 0) {
+          speedColorItem.subTitle = [NSString stringWithFormat:@"%@\n#%@", speedColorItem.subTitle, speedHex];
+      }
       speedColorItem.type = 0;
       speedColorItem.svgIconImageName = @"ic_pensketch_outlined_20";
       speedColorItem.cellType = 20;
@@ -5501,7 +5477,10 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
             NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
             [defaults setObject:hex forKey:@"DYYYSpeedButtonColor"];
             [defaults synchronize];
-            speedColorItem.detail = hex; // 在按钮上显示十六进制码（布局时约束宽度避免与右侧箭头重叠）
+            // hex 显示在副标题（标题下方），避免与右侧箭头重叠
+            NSString *baseSub = @"点击使用颜色选择器设置字体颜色";
+            speedColorItem.subTitle = [NSString stringWithFormat:@"%@\n#%@", baseSub, hex];
+            speedColorItem.detail = @"";
             [speedColorItem refreshCell];
             if (speedButton) {
               [speedButton dyyyApplyTitleColor];
