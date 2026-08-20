@@ -88,14 +88,6 @@ static char kDYYYInlineOptionsSegmentedControlKey;
 static char kDYYYInlineOptionsIdentifierKey;
 static char kDYYYInlineTextFieldKey;
 static char kDYYYInlineTextFieldIdentifierKey;
-static char kDYYYSparkTitleLabelKey;      // 续火花内容：自定义标题 label（原生标题隐藏）
-static char kDYYYSparkTitleHiddenKey;     // 原生标题是否被隐藏（恢复用）
-
-// 续火花内容多行编辑框所在的 indexPath 集合（cellForRow 时标记，heightForRow 查询）
-static NSMutableSet<NSString *> *gDYYYMultilineRowKeys = nil;
-static inline NSString *DYYYRowKey(NSInteger section, NSInteger row) {
-    return [NSString stringWithFormat:@"%ld,%ld", (long)section, (long)row];
-}
 static char kDYYYArrowOriginalHiddenKey;
 static char kDYYYArrowOriginalAlphaKey;
 static char kDYYYArrowHiddenIdentifierKey;
@@ -702,8 +694,7 @@ static NSSet<NSString *> *DYYYInlineTextInputIdentifiers(void) {
           @"DYYYSelfTitle",
           @"DYYYSheetBlurTransparent", @"DYYYTabBarHeight", @"DYYYTimelineVerticalPosition", @"DYYYTopBarTransparent",
           @"DYYYEnableFloatClearButtonSize", @"DYYYSpeedButtonSize", @"DYYYSpeedSettings", @"DYYYAutoHideSpeedButtonTime",
-          @"DYYYSpeedButtonEdgeInset", @"DYYYClearButtonEdgeInset",
-          @"DYYYAutoSparkMessage"
+          @"DYYYSpeedButtonEdgeInset", @"DYYYClearButtonEdgeInset"
       ]];
     });
     return identifiers;
@@ -911,19 +902,6 @@ static void DYYYRemoveInlineTextField(AWESettingsTableViewCell *cell) {
         objc_setAssociatedObject(cell, &kDYYYInlineTextFieldKey, nil, OBJC_ASSOCIATION_ASSIGN);
         objc_setAssociatedObject(cell, &kDYYYInlineTextFieldIdentifierKey, nil, OBJC_ASSOCIATION_ASSIGN);
     }
-    // 清理续火花多行编辑框的自定义标题 label，并恢复原生标题
-    UILabel *sparkTitle = objc_getAssociatedObject(cell, &kDYYYSparkTitleLabelKey);
-    if (sparkTitle) {
-        [sparkTitle removeFromSuperview];
-        objc_setAssociatedObject(cell, &kDYYYSparkTitleLabelKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (cell.titleLabel && cell.titleLabel.hidden) {
-        cell.titleLabel.hidden = NO;
-        objc_setAssociatedObject(cell, &kDYYYSparkTitleHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (cell.detailLabel && cell.detailLabel.hidden) {
-        cell.detailLabel.hidden = NO;
-    }
 }
 
 static void DYYYApplyInlineTextFieldToCell(AWESettingsTableViewCell *cell) {
@@ -935,59 +913,28 @@ static void DYYYApplyInlineTextFieldToCell(AWESettingsTableViewCell *cell) {
     }
 
     itemModel.cellTappedBlock = nil;
-    BOOL isMultiline = [identifier isEqualToString:@"DYYYAutoSparkMessage"];  // 续火花内容：多行编辑框
-    if (!isMultiline) {
-        // 非多行：恢复被隐藏的原生标题/副标题
-        if (cell.titleLabel && cell.titleLabel.hidden) {
-            cell.titleLabel.hidden = NO;
-            objc_setAssociatedObject(cell, &kDYYYSparkTitleHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        if (cell.detailLabel && cell.detailLabel.hidden) {
-            cell.detailLabel.hidden = NO;
-        }
-        // 移除自定义标题 label（若之前添加过）
-        UILabel *sparkTitle = objc_getAssociatedObject(cell, &kDYYYSparkTitleLabelKey);
-        if (sparkTitle) {
-            [sparkTitle removeFromSuperview];
-            objc_setAssociatedObject(cell, &kDYYYSparkTitleLabelKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-    }
     id inlineField = objc_getAssociatedObject(cell, &kDYYYInlineTextFieldKey);
     NSString *configuredIdentifier = objc_getAssociatedObject(cell, &kDYYYInlineTextFieldIdentifierKey);
     if (!inlineField || ![configuredIdentifier isEqualToString:identifier]) {
         DYYYRemoveInlineTextField(cell);
-        if (isMultiline) {
-            // 多行 UITextView：续火花内容专用（约 3 行，配 110pt 行高）
-            UITextView *textView = [[UITextView alloc] initWithFrame:CGRectMake(0.0, 0.0, 200.0, 76.0)];
-            textView.scrollEnabled = NO;
-            textView.textContainerInset = UIEdgeInsetsMake(8.0, 8.0, 8.0, 8.0);
-            textView.font = [UIFont systemFontOfSize:14.0];
-            textView.layer.cornerRadius = 10.0;
-            textView.layer.borderWidth = 1.0;
-            textView.layer.masksToBounds = YES;
-            textView.returnKeyType = UIReturnKeyDefault;
-            inlineField = textView;
-        } else {
-            UITextField *textField = [[UITextField alloc] initWithFrame:CGRectMake(0.0, 0.0, 148.0, 32.0)];
-            textField.borderStyle = UITextBorderStyleNone;
-            textField.clearButtonMode = UITextFieldViewModeWhileEditing;
-            textField.textAlignment = NSTextAlignmentCenter;
-            textField.font = [UIFont systemFontOfSize:13.0];
-            textField.returnKeyType = UIReturnKeyDone;
-            textField.layer.cornerRadius = 6.0;
-            textField.layer.borderWidth = 0.5;
-            textField.layer.masksToBounds = YES;
-            [textField addTarget:cell action:@selector(dyyyInlineTextEditingDidBegin:) forControlEvents:UIControlEventEditingDidBegin];
-            [textField addTarget:cell action:@selector(dyyyInlineTextEditingDidEnd:) forControlEvents:UIControlEventEditingDidEnd];
-            [textField addTarget:cell action:@selector(dyyyInlineTextReturn:) forControlEvents:UIControlEventEditingDidEndOnExit];
-            inlineField = textField;
-        }
+        UITextField *textField = [[UITextField alloc] initWithFrame:CGRectMake(0.0, 0.0, 148.0, 32.0)];
+        textField.borderStyle = UITextBorderStyleNone;
+        textField.clearButtonMode = UITextFieldViewModeWhileEditing;
+        textField.textAlignment = NSTextAlignmentCenter;
+        textField.font = [UIFont systemFontOfSize:13.0];
+        textField.returnKeyType = UIReturnKeyDone;
+        textField.layer.cornerRadius = 6.0;
+        textField.layer.borderWidth = 0.5;
+        textField.layer.masksToBounds = YES;
+        [textField addTarget:cell action:@selector(dyyyInlineTextEditingDidBegin:) forControlEvents:UIControlEventEditingDidBegin];
+        [textField addTarget:cell action:@selector(dyyyInlineTextEditingDidEnd:) forControlEvents:UIControlEventEditingDidEnd];
+        [textField addTarget:cell action:@selector(dyyyInlineTextReturn:) forControlEvents:UIControlEventEditingDidEndOnExit];
+        inlineField = textField;
         [cell.contentView addSubview:(UIView *)inlineField];
         objc_setAssociatedObject(cell, &kDYYYInlineTextFieldKey, inlineField, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(cell, &kDYYYInlineTextFieldIdentifierKey, identifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
     }
-    UITextField *textField = isMultiline ? nil : (UITextField *)inlineField;
-    UITextView *sparkTextView = isMultiline ? (UITextView *)inlineField : nil;
+    UITextField *textField = (UITextField *)inlineField;
 
     NSString *placeholder = DYYYInlineTextInputPlaceholder(identifier);
     BOOL usesLightBackground = [DYYYUtils usesDouyinLightBackground];
@@ -996,9 +943,9 @@ static void DYYYApplyInlineTextFieldToCell(AWESettingsTableViewCell *cell) {
     UIColor *placeholderColor = usesLightBackground ? [UIColor colorWithRed:22.0 / 255.0 green:24.0 / 255.0 blue:35.0 / 255.0 alpha:0.46]
                                                       : [UIColor colorWithWhite:1.0 alpha:0.46];
     UIColor *fieldColor = usesLightBackground ? [UIColor colorWithRed:22.0 / 255.0 green:24.0 / 255.0 blue:35.0 / 255.0 alpha:0.05]
-                                                : [UIColor colorWithWhite:1.0 alpha:0.18];
+                                                : [UIColor colorWithWhite:1.0 alpha:0.08];
     UIColor *borderColor = usesLightBackground ? [UIColor colorWithRed:22.0 / 255.0 green:24.0 / 255.0 blue:35.0 / 255.0 alpha:0.14]
-                                                 : [UIColor colorWithWhite:1.0 alpha:0.40];
+                                                 : [UIColor colorWithWhite:1.0 alpha:0.18];
     textField.placeholder = placeholder;
     textField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:placeholder
                                                                       attributes:@{ NSForegroundColorAttributeName : placeholderColor }];
@@ -1006,67 +953,6 @@ static void DYYYApplyInlineTextFieldToCell(AWESettingsTableViewCell *cell) {
     textField.tintColor = textColor;
     textField.backgroundColor = fieldColor;
     textField.layer.borderColor = borderColor.CGColor;
-    if (sparkTextView) {
-        // 多行编辑框（续火花内容）：上下布局——左上角标题 + 下方大编辑框（占满宽度）
-        // 隐藏原生 titleLabel/detailLabel（避免与自定义布局重叠），恢复时还原
-        if (cell.titleLabel && !cell.titleLabel.hidden) {
-            objc_setAssociatedObject(cell, &kDYYYSparkTitleHiddenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            cell.titleLabel.hidden = YES;
-        }
-        if (cell.detailLabel && !cell.detailLabel.hidden) {
-            cell.detailLabel.hidden = YES;
-        }
-
-        // 自定义标题 label（左上角，靠左显示"发送内容"）
-        UILabel *sparkTitle = objc_getAssociatedObject(cell, &kDYYYSparkTitleLabelKey);
-        if (!sparkTitle) {
-            sparkTitle = [[UILabel alloc] initWithFrame:CGRectZero];
-            sparkTitle.font = [UIFont systemFontOfSize:13.0];
-            [cell.contentView addSubview:sparkTitle];
-            objc_setAssociatedObject(cell, &kDYYYSparkTitleLabelKey, sparkTitle, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        NSString *sparkTitleText = itemModel.title.length > 0 ? itemModel.title : @"发送内容";
-        sparkTitle.text = sparkTitleText;
-        sparkTitle.textColor = textColor;
-        CGFloat contentWidth = CGRectGetWidth(cell.contentView.bounds);
-        // 标题左上角：靠左、靠上
-        sparkTitle.frame = CGRectMake(16.0, 12.0, contentWidth - 32.0, 20.0);
-
-        // 编辑框：占位文本（灰色）模拟 placeholder，有值时显示真实文本
-        NSString *current = DYYYInlineTextInputCurrentValue(identifier);
-        if (![sparkTextView.text isEqualToString:current] && sparkTextView.text.length == 0) {
-            // 首次：有默认值显示默认，否则显示占位符
-            sparkTextView.text = current.length > 0 ? current : placeholder;
-        }
-        if (!current.length && [sparkTextView.text isEqualToString:placeholder]) {
-            sparkTextView.textColor = placeholderColor;  // 占位符灰色
-        } else {
-            sparkTextView.textColor = textColor;
-        }
-        sparkTextView.tintColor = textColor;
-        sparkTextView.backgroundColor = fieldColor;
-        sparkTextView.layer.borderColor = borderColor.CGColor;
-        sparkTextView.keyboardAppearance = usesLightBackground ? UIKeyboardAppearanceDefault : UIKeyboardAppearanceDark;
-        sparkTextView.keyboardType = DYYYInlineTextInputKeyboardType(identifier);
-        sparkTextView.editable = itemModel.isEnable;
-        sparkTextView.alpha = itemModel.isEnable ? 1.0 : 0.35;
-        sparkTextView.delegate = (id<UITextViewDelegate>)cell;
-        if (sparkTextView.superview != cell.contentView) {
-            [sparkTextView removeFromSuperview];
-            [cell.contentView addSubview:sparkTextView];
-        }
-        if (cell.accessoryView == sparkTextView)
-            cell.accessoryView = nil;
-
-        // 编辑框：标题下方（y=40 起），占满整行宽度，向下延伸（行高 120pt，留 8pt 底部）
-        CGFloat fieldW = contentWidth - 24.0;
-        CGFloat fieldH = CGRectGetHeight(cell.contentView.bounds) - 48.0;
-        fieldH = MAX(fieldH, 64.0);
-        sparkTextView.frame = CGRectMake(12.0, 40.0, fieldW, fieldH);
-        cell.accessoryType = UITableViewCellAccessoryNone;
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        return;
-    }
 
     textField.keyboardAppearance = usesLightBackground ? UIKeyboardAppearanceDefault : UIKeyboardAppearanceDark;
     textField.keyboardType = DYYYInlineTextInputKeyboardType(identifier);
@@ -2181,7 +2067,6 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     [DYYYKeyboardAvoidanceCoordinator restoreForViewController:self animated:NO];
     DYYYSettingsSearchCoordinator *coordinator = objc_getAssociatedObject(self, &kDYYYSettingsSearchCoordinatorKey);
     [coordinator restoreNavigationGestureState];
-    [gDYYYMultilineRowKeys removeAllObjects];  // 离开设置页清空索引记录
     %orig;
 }
 
@@ -2190,30 +2075,6 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
         return;
     }
     %orig;
-}
-
-// 续火花内容行加高（120pt）：多行编辑框所在行
-- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    CGFloat original = %orig;
-    if (gDYYYMultilineRowKeys && [gDYYYMultilineRowKeys containsObject:DYYYRowKey(indexPath.section, indexPath.row)]) {
-        return 120.0;
-    }
-    return original;
-}
-
-// 标记续火花内容行（用于 heightForRow 查询）
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = %orig;
-    @try {
-        if ([cell isKindOfClass:%c(AWESettingsTableViewCell)]) {
-            AWESettingItemModel *itemModel = ((AWESettingsTableViewCell *)cell).itemModel;
-            if ([itemModel.identifier isEqualToString:@"DYYYAutoSparkMessage"]) {
-                if (!gDYYYMultilineRowKeys) gDYYYMultilineRowKeys = [NSMutableSet set];
-                [gDYYYMultilineRowKeys addObject:DYYYRowKey(indexPath.section, indexPath.row)];
-            }
-        }
-    } @catch (NSException *e) {}
-    return cell;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -2272,14 +2133,8 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     self.iconImageView.transform = CGAffineTransformIdentity;
     self.detailLabel.transform = CGAffineTransformIdentity;
     // 清理续火花多行编辑框的自定义标题，恢复原生标题（防 cell 复用状态残留）
-    UILabel *sparkTitle = objc_getAssociatedObject(self, &kDYYYSparkTitleLabelKey);
-    if (sparkTitle) {
-        [sparkTitle removeFromSuperview];
-        objc_setAssociatedObject(self, &kDYYYSparkTitleLabelKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
     if (self.titleLabel && self.titleLabel.hidden) {
         self.titleLabel.hidden = NO;
-        objc_setAssociatedObject(self, &kDYYYSparkTitleHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (self.detailLabel && self.detailLabel.hidden) {
         self.detailLabel.hidden = NO;
@@ -2331,31 +2186,6 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
     }
     NSString *committedValue = DYYYCommitInlineTextInput(itemModel, textField.text);
     textField.text = committedValue ?: DYYYInlineTextInputCurrentValue(itemModel.identifier);
-}
-
-// UITextView delegate（多行编辑框：续火花内容）
-%new
-- (void)textViewDidBeginEditing:(UITextView *)textView {
-    UIResponder *responder = self;
-    while ((responder = responder.nextResponder)) {
-        if ([responder isKindOfClass:%c(AWESettingBaseViewController)]) {
-            AWESettingBaseViewController *settingsVC = (AWESettingBaseViewController *)responder;
-            [DYYYKeyboardAvoidanceCoordinator beginAvoidingInputView:textView inViewController:settingsVC scrollView:settingsVC.tableView];
-            break;
-        }
-    }
-}
-
-%new
-- (void)textViewDidEndEditing:(UITextView *)textView {
-    AWESettingItemModel *itemModel = self.itemModel;
-    NSString *configuredIdentifier = objc_getAssociatedObject(self, &kDYYYInlineTextFieldIdentifierKey);
-    if (!itemModel.isEnable || ![configuredIdentifier isEqualToString:itemModel.identifier]) {
-        textView.text = DYYYInlineTextInputCurrentValue(itemModel.identifier);
-        return;
-    }
-    NSString *committedValue = DYYYCommitInlineTextInput(itemModel, textView.text);
-    textView.text = committedValue ?: DYYYInlineTextInputCurrentValue(itemModel.identifier);
 }
 
 %new
@@ -6150,16 +5980,43 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       sparkItem.isEnable = YES;
       [sparkItems addObject:sparkItem];
 
-      // 续火花发送内容：行内编辑框，默认「续火花」（持久化到 NSUserDefaults 的 DYYYAutoSparkMessage）
+      // 发送消息内容：按钮，点击弹出编辑框弹窗（标题"消息内容"，下方大编辑框，底部关闭/保存）
+      NSString *sparkMsgCurrent = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
+      if (![sparkMsgCurrent isKindOfClass:[NSString class]] || sparkMsgCurrent.length == 0) {
+          sparkMsgCurrent = @"续火花";
+      }
       AWESettingItemModel *sparkMsgItem = [DYYYSettingsHelper
           createSettingItem:@{
               @"identifier" : @"DYYYAutoSparkMessage",
-              @"title" : @"续火花内容",
-              @"detail" : @"不填则默认续火花",
+              @"title" : @"发送消息内容",
+              @"detail" : [NSString stringWithFormat:@"当前：%@", sparkMsgCurrent],
               @"imageName" : @"ic_comment_outlined_20",
               @"cellType" : @26
           }];
       sparkMsgItem.isEnable = YES;
+      sparkMsgItem.cellTappedBlock = ^{
+        NSString *current = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
+        if (![current isKindOfClass:[NSString class]] || current.length == 0) {
+            current = @"续火花";
+        }
+        DYYYCustomInputView *inputView = [[DYYYCustomInputView alloc] initWithTitle:@"消息内容"
+                                                                        defaultText:current
+                                                                         placeholder:@"输入发送的消息内容"
+                                                                          multiline:YES];
+        inputView.onConfirm = ^(NSString *text) {
+            NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (trimmed.length == 0) {
+                trimmed = @"续火花";
+            }
+            NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+            [defaults setObject:trimmed forKey:@"DYYYAutoSparkMessage"];
+            [defaults synchronize];
+            sparkMsgItem.detail = [NSString stringWithFormat:@"当前：%@", trimmed];
+            [sparkMsgItem refreshCell];
+            [DYYYUtils showToastShort:@"已保存"];
+        };
+        [inputView show];
+      };
       [sparkItems addObject:sparkMsgItem];
 
       // 发送测试：将编辑框内容发送给所选【全部】续火花好友（验证发送链路）
