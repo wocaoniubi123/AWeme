@@ -14949,10 +14949,18 @@ static void DYYYHidePlusButtonOverlayView(id overlay) {
     overlayView.alpha = 0;
 }
 
+static char kDYYYHidingPlusButtonKey;
+
+static BOOL DYYYIsHidingPlusButton(UIView *view) {
+    return view && [objc_getAssociatedObject(view, &kDYYYHidingPlusButtonKey) boolValue];
+}
+
 static void DYYYHidePlusButtonOverlays(UIView *plusButton) {
-    if (![plusButton isKindOfClass:[UIView class]]) {
+    if (![plusButton isKindOfClass:[UIView class]] || DYYYIsHidingPlusButton(plusButton)) {
         return;
     }
+    objc_setAssociatedObject(plusButton, &kDYYYHidingPlusButtonKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
     plusButton.userInteractionEnabled = NO;
     plusButton.hidden = YES;
 
@@ -14969,6 +14977,8 @@ static void DYYYHidePlusButtonOverlays(UIView *plusButton) {
         }
         DYYYHidePlusButtonOverlayView(((id (*)(id, SEL))objc_msgSend)(plusButton, selector));
     }
+
+    objc_setAssociatedObject(plusButton, &kDYYYHidingPlusButtonKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void DYYYLogHidePlusOverlayOnce(NSString *target) {
