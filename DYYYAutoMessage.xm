@@ -363,6 +363,8 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 + (void)presentSparkFriendPicker;
 + (void)presentTimeSlotPicker;
 + (BOOL)isInForbiddenTimeSlot;
++ (void)scheduleAutoSparkOnLaunch;
++ (void)autoSendSparkToSelectedFriends;
 @end
 
 @implementation DYYYAutoMessageManager
@@ -950,6 +952,27 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
 /// 自动续火花「发送测试」：将编辑框内容（默认「续火花」）作为文字私信发送给
 /// 「选择续火花好友」列表里【所有勾选】的好友。
++ (void)dyyySendSparkTest {
+    [self performSparkSendSilent:NO];
+}
+
+/// 自动续火花：App 启动后延迟 3 秒自动发送（开关 DYYYSparkEnabled 开启时生效）。
++ (void)scheduleAutoSparkOnLaunch {
+    NSNumber *enabled = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYSparkEnabled"];
+    if (![enabled isKindOfClass:[NSNumber class]] || ![enabled boolValue]) {
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self autoSendSparkToSelectedFriends];
+    });
+}
+
+/// 自动续火花：对勾选的续火花好友执行自动发送（静默，不弹提示；命中禁止时间段则跳过）。
++ (void)autoSendSparkToSelectedFriends {
+    [self performSparkSendSilent:YES];
+}
+
+/// 续火花私信发送核心（silent=YES 自动发送静默执行，silent=NO 发送测试弹提示）。
 ///
 /// 发送链路（据真机学习日志 2026-08-19 09:48 确认，全部为真实结构）：
 ///   AWEIMTextMessage（originSendMessage，setContentText: 写入文字）
@@ -959,18 +982,22 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 ///         setMessageContentDict:（keys: ai_ext/scene/aweType/related_share_video/mention_users/text/richTextInfos）
 ///     → IESIMMessageSender sendMessage:（复用学习 hook 缓存的真实实例，裸建缺 sdkRoot/token）
 ///   若发送器实例尚未捕获（用户没手动发过私信），提示先手动发一条以完成初始化。
-+ (void)dyyySendSparkTest {
++ (void)performSparkSendSilent:(BOOL)silent {
     @try {
         // 禁止发送时间段判断：当前时刻落在已勾选时间段内则停止发送
         if ([DYYYAutoMessageManager isInForbiddenTimeSlot]) {
-            [DYYYUtils showToast:@"当前处于禁止发送时间段，已停止发送"];
-            DYYYShareLog(@"[DYYY] 续火花测试：当前处于禁止发送时间段，已停止发送");
+            if (!silent) {
+                [DYYYUtils showToast:@"当前处于禁止发送时间段，已停止发送"];
+            }
+            DYYYShareLog(@"[DYYY] 续火花发送：当前处于禁止发送时间段，已停止发送");
             return;
         }
 
         NSArray<NSDictionary *> *friends = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkFriendsKey];
         if (![friends isKindOfClass:[NSArray class]] || friends.count == 0) {
-            [DYYYUtils showToast:@"请先在「选择续火花好友」中选择好友"];
+            if (!silent) {
+                [DYYYUtils showToast:@"请先在「选择续火花好友」中选择好友"];
+            }
             return;
         }
 
@@ -982,8 +1009,10 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         // 自己 uid：会话 ID 需要（0:1:<对方>:<自己>），自动获取（IESIMUserService/AWEUserService/UserDefaults 多级 fallback）
         NSString *selfUid = DYYYAMSelfUid();
         if (selfUid.length == 0) {
-            [DYYYUtils showToast:@"无法获取当前登录账号\n请确认已登录抖音后重试"];
-            DYYYShareLog(@"[DYYY] 续火花测试：DYYYAMSelfUid 全部途径获取失败");
+            if (!silent) {
+                [DYYYUtils showToast:@"无法获取当前登录账号\n请确认已登录抖音后重试"];
+            }
+            DYYYShareLog(@"[DYYY] 续火花发送：DYYYAMSelfUid 全部途径获取失败");
             return;
         }
 
@@ -991,9 +1020,11 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         Class textMsgCls = %c(AWEIMTextMessage);
         Class senderCls = %c(IESIMMessageSender);
         if (!modelCls || !textMsgCls || !senderCls) {
-            DYYYShareLog(@"[DYYY] 续火花测试：IM 组件不可用 model=%@ textMsg=%@ sender=%@",
+            DYYYShareLog(@"[DYYY] 续火花发送：IM 组件不可用 model=%@ textMsg=%@ sender=%@",
                          NSStringFromClass(modelCls), NSStringFromClass(textMsgCls), NSStringFromClass(senderCls));
-            [DYYYUtils showToast:@"IM 组件不可用"];
+            if (!silent) {
+                [DYYYUtils showToast:@"IM 组件不可用"];
+            }
             return;
         }
 
@@ -1009,19 +1040,20 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                     [sender performSelector:NSSelectorFromString(@"p_fillPropertyFromCurrentSDKIfNecessary")];
 #pragma clang diagnostic pop
                 } @catch (NSException *e) {
-                    DYYYShareLog(@"[DYYY] 续火花测试：sender 填充 SDK 属性异常（忽略继续）: %@", e);
+                    DYYYShareLog(@"[DYYY] 续火花发送：sender 填充 SDK 属性异常（忽略继续）: %@", e);
                 }
             }
             if (!sender) {
-                [DYYYUtils showToast:@"IM 发送器初始化失败"];
-                DYYYShareLog(@"[DYYY] 续火花测试：sender 创建失败");
+                if (!silent) {
+                    [DYYYUtils showToast:@"IM 发送器初始化失败"];
+                }
+                DYYYShareLog(@"[DYYY] 续火花发送：sender 创建失败");
                 return;
             }
         }
 
         // 遍历所有勾选好友，逐个构造并发送
         NSUInteger sentCount = 0;
-        NSMutableArray *sentNames = [NSMutableArray array];
         NSMutableArray *failNames = [NSMutableArray array];
         for (NSDictionary *f in friends) {
             NSString *uid = f[@"uid"];
@@ -1043,7 +1075,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                     @try {
                         [textMsg setValue:text forKey:@"contentText"];
                     } @catch (NSException *e) {
-                        DYYYShareLog(@"[DYYY] 续火花测试：AWEIMTextMessage 写文本失败 %@", e);
+                        DYYYShareLog(@"[DYYY] 续火花发送：AWEIMTextMessage 写文本失败 %@", e);
                     }
                 }
 
@@ -1065,32 +1097,37 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 @try { [model setValue:contentDict forKey:@"messageContentDict"]; } @catch (NSException *e) {}
                 @try { [model setValue:textMsg forKey:@"originSendMessage"]; } @catch (NSException *e) {}
 
-                DYYYShareLog(@"[DYYY] 续火花测试：发送「%@」给 %@(%@) convId=%@", text, nickname, uid, convId);
+                DYYYShareLog(@"[DYYY] 续火花发送：发送「%@」给 %@(%@) convId=%@", text, nickname, uid, convId);
                 // sendMessage: 头文件无声明，用 performSelector 调用（pragma 忽略 ARC 泄漏警告）
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
                 [sender performSelector:NSSelectorFromString(@"sendMessage:") withObject:model];
 #pragma clang diagnostic pop
                 sentCount++;
-                [sentNames addObject:nickname];
             } @catch (NSException *e) {
                 [failNames addObject:nickname];
-                DYYYShareLog(@"[DYYY] 续火花测试：好友 %@ 发送异常: %@", nickname, e);
+                DYYYShareLog(@"[DYYY] 续火花发送：好友 %@ 发送异常: %@", nickname, e);
             }
         }
 
-        if (sentCount > 0) {
-            NSString *msg = [NSString stringWithFormat:@"已发送给 %lu 位好友（以私信实际收到为准）", (unsigned long)sentCount];
-            if (failNames.count > 0) {
-                msg = [msg stringByAppendingString:[NSString stringWithFormat:@"\n%lu 位失败", (unsigned long)failNames.count]];
+        // 发送测试始终提示；自动发送仅在「发送成功提示」开启时提示（showToastShort 0.5 秒后消失）
+        BOOL showResultToast = !silent || [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYAutoSparkSendResultToast"];
+        if (showResultToast) {
+            if (sentCount > 0) {
+                NSString *msg = [NSString stringWithFormat:@"已发送给 %lu 位好友（以私信实际收到为准）", (unsigned long)sentCount];
+                if (failNames.count > 0) {
+                    msg = [msg stringByAppendingString:[NSString stringWithFormat:@"\n%lu 位失败", (unsigned long)failNames.count]];
+                }
+                [DYYYUtils showToastShort:msg];
+            } else {
+                [DYYYUtils showToastShort:@"发送失败，请查看日志"];
             }
-            [DYYYUtils showToastShort:msg];
-        } else {
-            [DYYYUtils showToastShort:@"发送失败，请查看日志"];
         }
     } @catch (NSException *e) {
-        DYYYShareLog(@"[DYYY] 续火花测试异常: %@", e);
-        [DYYYUtils showToastShort:@"发送异常，请重试"];
+        DYYYShareLog(@"[DYYY] 续火花发送异常: %@", e);
+        if (!silent) {
+            [DYYYUtils showToastShort:@"发送异常，请重试"];
+        }
     }
 }
 
@@ -1796,8 +1833,10 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 #pragma mark - 快捷分享（分享面板一键转发）
 
 // 日志（临时恢复用于真机校准文字发送链路）：NSLog + 沙盒 Documents/DYYYShare.log 双通道。
-// 校准完（确认文字 setter 真实类名后）再按用户要求移除写文件。
+// 已按用户要求注释掉日志写出（NSLog + 写文件），后续新功能调试时取消注释恢复。
 static void DYYYShareLog(NSString *format, ...) {
+    (void)format;
+    /*
     @try {
         va_list args;
         va_start(args, format);
@@ -1815,6 +1854,7 @@ static void DYYYShareLog(NSString *format, ...) {
             [fh closeFile];
         }
     } @catch (NSException *e) {}
+    */
 }
 
 // 快捷分享按钮样式：按抖音主题（isDarkMode）设置文字/边框/背景颜色，主题切换后可重刷

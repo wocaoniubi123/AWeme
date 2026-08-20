@@ -5916,21 +5916,8 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       NSArray *savedAutoMsgFriends = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoMessageFriends"];
       NSInteger savedAutoMsgCount = [savedAutoMsgFriends isKindOfClass:[NSArray class]] ? savedAutoMsgFriends.count : 0;
 
-      AWESettingItemModel *manageFriendsItem = [DYYYSettingsHelper
-          createSettingItem:@{
-              @"identifier" : @"DYYYAutoMessageFriendsManage",
-              @"title" : @"选择快捷分享好友",
-              @"detail" : [NSString stringWithFormat:@"已选 %ld 位", (long)savedAutoMsgCount],
-              @"imageName" : @"ic_personcircleclean_outlined_20",
-              @"cellType" : @26
-          }];
-      manageFriendsItem.isEnable = YES;
-      manageFriendsItem.cellTappedBlock = ^{
-        [DYYYAutoMessageManager presentFriendPicker];
-      };
-      [autoMessageItems addObject:manageFriendsItem];
-
       // 快捷分享开关：开启后在分享界面展示互关好友（状态由 createSettingItem 自动持久化）
+      // 按要求放在「选择快捷分享好友」上方
       AWESettingItemModel *quickShareItem = [DYYYSettingsHelper
           createSettingItem:@{
               @"identifier" : @"DYYYQuickShareEnabled",
@@ -5943,6 +5930,20 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       quickShareItem.isEnable = YES;
       [autoMessageItems addObject:quickShareItem];
 
+      // 选择快捷分享好友：打开好友选择弹窗（开关关闭时由依赖规则置灰禁用）
+      AWESettingItemModel *manageFriendsItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYAutoMessageFriendsManage",
+              @"title" : @"选择快捷分享好友",
+              @"detail" : [NSString stringWithFormat:@"已选 %ld 位", (long)savedAutoMsgCount],
+              @"imageName" : @"ic_personcircleclean_outlined_20",
+              @"cellType" : @26
+          }];
+      manageFriendsItem.cellTappedBlock = ^{
+        [DYYYAutoMessageManager presentFriendPicker];
+      };
+      [autoMessageItems addObject:manageFriendsItem];
+
       NSMutableArray *sections = [NSMutableArray array];
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"快捷分享" items:autoMessageItems]];
 
@@ -5950,8 +5951,36 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       // 但保存键独立 DYYYAutoSparkFriends，不污染自动消息已选列表）
       NSMutableArray<AWESettingItemModel *> *sparkItems = [NSMutableArray array];
 
+      // 主开关：开启后每次启动抖音 3 秒后自动给所选好友发消息维持火花
+      // 按要求放在「选择续火花好友」上方
+      AWESettingItemModel *sparkItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYSparkEnabled",
+              @"title" : @"自动续火花",
+              @"subTitle" : @"抖音启动后自动判断发送",
+              @"detail" : @"",
+              @"imageName" : @"ic_msg_outlined_20",
+              @"cellType" : @37
+          }];
+      sparkItem.isEnable = YES;
+      [sparkItems addObject:sparkItem];
+
+      // 发送成功提示：开启后自动发送成功时提示成功与否反馈（0.5 秒后消失）
+      // 开关关闭时由依赖规则置灰禁用
+      AWESettingItemModel *sparkResultToastItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYAutoSparkSendResultToast",
+              @"title" : @"发送成功提示",
+              @"subTitle" : @"开启后自动发送结果提示",
+              @"detail" : @"",
+              @"imageName" : @"ic_msg_outlined_20",
+              @"cellType" : @37
+          }];
+      sparkResultToastItem.isEnable = YES;
+      [sparkItems addObject:sparkResultToastItem];
+
       // 选择续火花好友：打开续火花专属的好友选择弹窗（保存键 DYYYAutoSparkFriends）
-      // 按要求放在「自动续火花」主开关的上方
+      // 开关关闭时由依赖规则置灰禁用
       NSArray *savedSparkFriends = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkFriends"];
       NSInteger savedSparkCount = [savedSparkFriends isKindOfClass:[NSArray class]] ? savedSparkFriends.count : 0;
       AWESettingItemModel *sparkFriendsItem = [DYYYSettingsHelper
@@ -5962,14 +5991,13 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
               @"imageName" : @"ic_personcircleclean_outlined_20",
               @"cellType" : @26
           }];
-      sparkFriendsItem.isEnable = YES;
       sparkFriendsItem.cellTappedBlock = ^{
         [DYYYAutoMessageManager presentSparkFriendPicker];
       };
       [sparkItems addObject:sparkFriendsItem];
 
       // 禁止发送时间段：打开时间段选择弹窗（勾选后，该时段内禁止发送续火花私信）
-      // 按要求放在「选择续火花好友」下方
+      // 开关关闭时由依赖规则置灰禁用
       NSArray *savedTimeSlots = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkForbiddenTimeSlots"];
       NSInteger savedSlotCount = [savedTimeSlots isKindOfClass:[NSArray class]] ? savedTimeSlots.count : 0;
       AWESettingItemModel *sparkTimeSlotItem = [DYYYSettingsHelper
@@ -5980,26 +6008,13 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
               @"imageName" : @"ic_clock_outlined_20",
               @"cellType" : @26
           }];
-      sparkTimeSlotItem.isEnable = YES;
       sparkTimeSlotItem.cellTappedBlock = ^{
         [DYYYAutoMessageManager presentTimeSlotPicker];
       };
       [sparkItems addObject:sparkTimeSlotItem];
 
-      // 主开关：开启后由后续自动化逻辑定时给所选好友发消息维持火花
-      AWESettingItemModel *sparkItem = [DYYYSettingsHelper
-          createSettingItem:@{
-              @"identifier" : @"DYYYSparkEnabled",
-              @"title" : @"自动续火花",
-              @"subTitle" : @"开启后自动维持与好友的火花",
-              @"detail" : @"",
-              @"imageName" : @"ic_msg_outlined_20",
-              @"cellType" : @37
-          }];
-      sparkItem.isEnable = YES;
-      [sparkItems addObject:sparkItem];
-
       // 发送消息内容：按钮，点击弹出编辑框弹窗（标题"消息内容"，下方大编辑框，底部关闭/保存）
+      // 开关关闭时由依赖规则置灰禁用
       NSString *sparkMsgCurrent = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
       if (![sparkMsgCurrent isKindOfClass:[NSString class]] || sparkMsgCurrent.length == 0) {
           sparkMsgCurrent = @"续火花";
@@ -6012,7 +6027,6 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
               @"imageName" : @"ic_comment_outlined_20",
               @"cellType" : @26
           }];
-      sparkMsgItem.isEnable = YES;
       sparkMsgItem.cellTappedBlock = ^{
         NSString *current = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
         if (![current isKindOfClass:[NSString class]] || current.length == 0) {
@@ -6039,6 +6053,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       [sparkItems addObject:sparkMsgItem];
 
       // 发送测试：将编辑框内容发送给所选【全部】续火花好友（验证发送链路）
+      // 开关关闭时由依赖规则置灰禁用
       AWESettingItemModel *sparkSendItem = [DYYYSettingsHelper
           createSettingItem:@{
               @"identifier" : @"DYYYAutoSparkSendTest",
@@ -6048,7 +6063,6 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
               @"imageName" : @"ic_msg_outlined_20",
               @"cellType" : @26
           }];
-      sparkSendItem.isEnable = YES;
       sparkSendItem.cellTappedBlock = ^{
         [DYYYAutoMessageManager dyyySendSparkTest];
       };
