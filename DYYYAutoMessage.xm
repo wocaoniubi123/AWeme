@@ -73,6 +73,18 @@
 - (void)initFetchWithCompletion:(void (^)(id, id))completion;
 @end
 
+// 发送测试结果弹窗：尺寸与「发送消息内容」窗口一致（320x280），
+// 每行左侧昵称（备注）、右侧发送状态（右对齐），底部关闭按钮。
+@interface DYYYAMSendStatusView : UIView
+@property (nonatomic, strong) UIView *contentView;
+@property (nonatomic, strong) UIVisualEffectView *blurView;
+@property (nonatomic, assign) CGRect originalFrame;
+@property (nonatomic, copy) void (^onClose)(void);
+- (instancetype)initWithStatuses:(NSArray<NSDictionary *> *)statuses;
+- (void)show;
+- (void)dismiss;
+@end
+
 // 抖音「互关」列表数据控制器（AFDFamiliarFriendsListDataController，互关页真正的主控制器）。
 // 据 IPA 确认：fetchFriendsListData: 自包含（provider readFromFile:/readFromNetwork: → setFamiliarResponse: →
 // setFriendsUserList: → 最后才拉关系数据），friendsUserList 为互关用户数组（AWEUserModel，含头像）。
@@ -2190,18 +2202,6 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 %end
 
 #pragma mark - 发送状态弹窗
-
-// 发送测试结果弹窗：尺寸与「发送消息内容」窗口一致（320x280），
-// 每行左侧昵称（备注）、右侧发送状态（右对齐），底部关闭按钮。
-@interface DYYYAMSendStatusView : UIView
-@property (nonatomic, strong) UIView *contentView;
-@property (nonatomic, strong) UIVisualEffectView *blurView;
-@property (nonatomic, assign) CGRect originalFrame;
-@property (nonatomic, copy) void (^onClose)(void);
-- (instancetype)initWithStatuses:(NSArray<NSDictionary *> *)statuses;
-- (void)show;
-- (void)dismiss;
-@end
 
 @implementation DYYYAMSendStatusView
 
