@@ -4915,35 +4915,11 @@ static void DYYYSyncHiddenFeedAnchorArrangedView(UIView *inner);
 static char kDYYYCalloutGestureKey;
 static char kDYYYCalloutGestureObserverKey;
 
-%hook UIWindow
-- (instancetype)initWithFrame:(CGRect)frame {
-    UIWindow *window = %orig(frame);
-    if (window) {
-        [window installDYYYCalloutGesture];
-        // 手势设置变化时动态替换，避免双指长按与双指双击共存
-        __weak UIWindow *weakWindow = window;
-        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
-        id oldObserver = objc_getAssociatedObject(window, &kDYYYCalloutGestureObserverKey);
-        if (oldObserver) {
-            [nc removeObserver:oldObserver];
-        }
-        id observer = [nc addObserverForName:@"DYYYCalloutGestureChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-            UIWindow *w = weakWindow;
-            if (w) {
-                [w installDYYYCalloutGesture];
-            }
-        }];
-        objc_setAssociatedObject(window, &kDYYYCalloutGestureObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    return window;
-}
-
-%new
-- (void)installDYYYCalloutGesture {
-    UIGestureRecognizer *oldGesture = objc_getAssociatedObject(self, &kDYYYCalloutGestureKey);
+static void DYYYInstallCalloutGesture(UIWindow *window) {
+    UIGestureRecognizer *oldGesture = objc_getAssociatedObject(window, &kDYYYCalloutGestureKey);
     if (oldGesture) {
-        [self removeGestureRecognizer:oldGesture];
-        objc_setAssociatedObject(self, &kDYYYCalloutGestureKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [window removeGestureRecognizer:oldGesture];
+        objc_setAssociatedObject(window, &kDYYYCalloutGestureKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     NSString *calloutGesture = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYCalloutGesture"];
     UIGestureRecognizer *newGesture = nil;
@@ -4957,8 +4933,31 @@ static char kDYYYCalloutGestureObserverKey;
         doubleFingerLongPressGesture.numberOfTouchesRequired = 2;
         newGesture = doubleFingerLongPressGesture;
     }
-    [self addGestureRecognizer:newGesture];
-    objc_setAssociatedObject(self, &kDYYYCalloutGestureKey, newGesture, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [window addGestureRecognizer:newGesture];
+    objc_setAssociatedObject(window, &kDYYYCalloutGestureKey, newGesture, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+%hook UIWindow
+- (instancetype)initWithFrame:(CGRect)frame {
+    UIWindow *window = %orig(frame);
+    if (window) {
+        DYYYInstallCalloutGesture(window);
+        // 手势设置变化时动态替换，避免双指长按与双指双击共存
+        __weak UIWindow *weakWindow = window;
+        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+        id oldObserver = objc_getAssociatedObject(window, &kDYYYCalloutGestureObserverKey);
+        if (oldObserver) {
+            [nc removeObserver:oldObserver];
+        }
+        id observer = [nc addObserverForName:@"DYYYCalloutGestureChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+            UIWindow *w = weakWindow;
+            if (w) {
+                DYYYInstallCalloutGesture(w);
+            }
+        }];
+        objc_setAssociatedObject(window, &kDYYYCalloutGestureObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return window;
 }
 
 %new
