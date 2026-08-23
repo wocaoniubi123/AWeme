@@ -2534,14 +2534,14 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 if (DYYYShouldUseInlineOptionsForCurrentScreen(item))
                     return;
                 NSArray *speedOptions = @[ @"0.75x", @"1.0x", @"1.25x", @"1.5x", @"2.0x", @"2.5x", @"3.0x" ];
-                [DYYYOptionsSelectionView showWithPreferenceKey:@"DYYYDefaultSpeed"
-                                                   optionsArray:speedOptions
-                                                     headerText:@"选择默认倍速"
-                                                 onPresentingVC:topView()
-                                               selectionChanged:^(NSString *selectedValue) {
-                                                 item.detail = selectedValue;
-                                                 [item refreshCell];
-                                               }];
+                [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYDefaultSpeed"
+                                                           optionsArray:speedOptions
+                                                             headerText:@"选择默认倍速"
+                                                         onPresentingVC:topView()
+                                                       selectionChanged:^(NSString *selectedValue) {
+                                                         item.detail = selectedValue;
+                                                         [item refreshCell];
+                                                       }];
               };
           } else if ([item.identifier isEqualToString:@"DYYYLongPressSpeed"]) {
               NSString *savedSpeed = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYLongPressSpeed"];
@@ -2550,14 +2550,14 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 if (DYYYShouldUseInlineOptionsForCurrentScreen(item))
                     return;
                 NSArray *speedOptions = @[ @"0.75x", @"1.0x", @"1.25x", @"1.5x", @"2.0x", @"2.5x", @"3.0x" ];
-                [DYYYOptionsSelectionView showWithPreferenceKey:@"DYYYLongPressSpeed"
-                                                   optionsArray:speedOptions
-                                                     headerText:@"选择右侧长按倍速"
-                                                 onPresentingVC:topView()
-                                               selectionChanged:^(NSString *selectedValue) {
-                                                 item.detail = selectedValue;
-                                                 [item refreshCell];
-                                               }];
+                [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYLongPressSpeed"
+                                                           optionsArray:speedOptions
+                                                             headerText:@"选择右侧长按倍速"
+                                                         onPresentingVC:topView()
+                                                       selectionChanged:^(NSString *selectedValue) {
+                                                         item.detail = selectedValue;
+                                                         [item refreshCell];
+                                                       }];
               };
           }
 
@@ -2607,14 +2607,14 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 if (DYYYShouldUseInlineOptionsForCurrentScreen(item))
                     return;
                 NSArray *styleOptions = @[ @"进度条两侧上下", @"进度条左侧剩余", @"进度条左侧完整", @"进度条右侧剩余", @"进度条右侧完整" ];
-                [DYYYOptionsSelectionView showWithPreferenceKey:@"DYYYScheduleStyle"
-                                                   optionsArray:styleOptions
-                                                     headerText:@"选择进度时长样式"
-                                                 onPresentingVC:topView()
-                                               selectionChanged:^(NSString *selectedValue) {
-                                                 item.detail = selectedValue;
-                                                 [item refreshCell];
-                                               }];
+                [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYScheduleStyle"
+                                                           optionsArray:styleOptions
+                                                             headerText:@"选择进度时长样式"
+                                                         onPresentingVC:topView()
+                                                       selectionChanged:^(NSString *selectedValue) {
+                                                         item.detail = selectedValue;
+                                                         [item refreshCell];
+                                                       }];
               };
           }
           if ([item.identifier isEqualToString:@"DYYYProgressLabelColor"]) {
@@ -2784,14 +2784,14 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 if (DYYYShouldUseInlineOptionsForCurrentScreen(item))
                     return;
                 NSArray *styleOptions = @[ @"文案标签显示", @"文案标签隐藏", @"文案标签禁止跳转搜索" ];
-                [DYYYOptionsSelectionView showWithPreferenceKey:@"DYYYLabelStyle"
-                                                   optionsArray:styleOptions
-                                                     headerText:@"选择文案标签样式"
-                                                 onPresentingVC:topView()
-                                               selectionChanged:^(NSString *selectedValue) {
-                                                 item.detail = selectedValue;
-                                                 [item refreshCell];
-                                               }];
+                [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYLabelStyle"
+                                                           optionsArray:styleOptions
+                                                             headerText:@"选择文案标签样式"
+                                                         onPresentingVC:topView()
+                                                       selectionChanged:^(NSString *selectedValue) {
+                                                         item.detail = selectedValue;
+                                                         [item refreshCell];
+                                                       }];
               };
           }
           if ([item.identifier isEqualToString:@"DYYYLabelColor"]) {
@@ -2856,14 +2856,14 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 if (DYYYShouldUseInlineOptionsForCurrentScreen(item))
                     return;
                 NSArray *options = @[ @"关闭", @"全局屏蔽HDR效果", @"全局过滤HDR作品" ];
-                [DYYYOptionsSelectionView showWithPreferenceKey:@"DYYYHDRMode"
-                                                   optionsArray:options
-                                                     headerText:@"选择 HDR 处理模式"
-                                                 onPresentingVC:topView()
-                                               selectionChanged:^(NSString *selectedValue) {
-                                                 item.detail = selectedValue;
-                                                 [item refreshCell];
-                                               }];
+                [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYHDRMode"
+                                                           optionsArray:options
+                                                             headerText:@"选择 HDR 处理模式"
+                                                         onPresentingVC:topView()
+                                                       selectionChanged:^(NSString *selectedValue) {
+                                                         item.detail = selectedValue;
+                                                         [item refreshCell];
+                                                       }];
               };
           }
 
@@ -2906,14 +2906,14 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 if (DYYYShouldUseInlineOptionsForCurrentScreen(item))
                     return;
                 NSArray *qualities = @[ @"蓝光帧彩", @"蓝光", @"超清", @"高清", @"标清", @"自动" ];
-                [DYYYOptionsSelectionView showWithPreferenceKey:@"DYYYLiveQuality"
-                                                   optionsArray:qualities
-                                                     headerText:@"选择默认直播画质\n无对应画质时会切换到比选择画质低一级的画质"
-                                                 onPresentingVC:topView()
-                                               selectionChanged:^(NSString *selectedValue) {
-                                                 item.detail = selectedValue;
-                                                 [item refreshCell];
-                                               }];
+                [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYLiveQuality"
+                                                           optionsArray:qualities
+                                                             headerText:@"选择默认直播画质\n无对应画质时会切换到比选择画质低一级的画质"
+                                                         onPresentingVC:topView()
+                                                       selectionChanged:^(NSString *selectedValue) {
+                                                         item.detail = selectedValue;
+                                                         [item refreshCell];
+                                                       }];
               };
           }
           [liveItems addObject:item];
@@ -4877,35 +4877,35 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
 
                 NSArray *modeOptions = @[ @"覆写模式：保留原设置，覆盖同名项", @"替换模式：忽略原配置，使用新数据", DYYY_REMOTE_MODE_STRING ];
 
-                [DYYYOptionsSelectionView showWithPreferenceKey:@"DYYYABTestModeString"
-                                                   optionsArray:modeOptions
-                                                     headerText:@"选择本地配置的应用方式"
-                                                 onPresentingVC:topView()
-                                               selectionChanged:^(NSString *selectedValue) {
-                                                 BOOL isPatchMode = [DYYYABTestHook isPatchMode];
-                                                 if ([DYYYABTestHook isRemoteMode]) {
-                                                     item.detail = isPatchMode ? @"远程模式(覆写)" : @"远程模式(替换)";
-                                                 } else {
-                                                     item.detail = isPatchMode ? @"覆写模式" : @"替换模式";
-                                                 }
+                [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYABTestModeString"
+                                                           optionsArray:modeOptions
+                                                             headerText:@"选择本地配置的应用方式"
+                                                         onPresentingVC:topView()
+                                                       selectionChanged:^(NSString *selectedValue) {
+                                                         BOOL isPatchMode = [DYYYABTestHook isPatchMode];
+                                                         if ([DYYYABTestHook isRemoteMode]) {
+                                                             item.detail = isPatchMode ? @"远程模式(覆写)" : @"远程模式(替换)";
+                                                         } else {
+                                                             item.detail = isPatchMode ? @"覆写模式" : @"替换模式";
+                                                         }
 
-                                                 BOOL wasRemote = [[NSUserDefaults standardUserDefaults] boolForKey:DYYY_REMOTE_CONFIG_FLAG_KEY];
+                                                         BOOL wasRemote = [[NSUserDefaults standardUserDefaults] boolForKey:DYYY_REMOTE_CONFIG_FLAG_KEY];
 
-                                                 if ([selectedValue isEqualToString:DYYY_REMOTE_MODE_STRING]) {
-                                                     [[NSUserDefaults standardUserDefaults] setBool:YES forKey:DYYY_REMOTE_CONFIG_FLAG_KEY];
-                                                     refreshConfigConflictState();
-                                                 } else {
-                                                     if (wasRemote) {
-                                                         [[NSUserDefaults standardUserDefaults] setBool:NO forKey:DYYY_REMOTE_CONFIG_FLAG_KEY];
-                                                         refreshConfigConflictState();
-                                                     }
-                                                 }
+                                                         if ([selectedValue isEqualToString:DYYY_REMOTE_MODE_STRING]) {
+                                                             [[NSUserDefaults standardUserDefaults] setBool:YES forKey:DYYY_REMOTE_CONFIG_FLAG_KEY];
+                                                             refreshConfigConflictState();
+                                                         } else {
+                                                             if (wasRemote) {
+                                                                 [[NSUserDefaults standardUserDefaults] setBool:NO forKey:DYYY_REMOTE_CONFIG_FLAG_KEY];
+                                                                 refreshConfigConflictState();
+                                                             }
+                                                         }
 
-                                                 if (![selectedValue isEqualToString:currentMode]) {
-                                                     [DYYYABTestHook applyFixedABTestData];
-                                                 }
-                                                 [item refreshCell];
-                                               }];
+                                                         if (![selectedValue isEqualToString:currentMode]) {
+                                                             [DYYYABTestHook applyFixedABTestData];
+                                                         }
+                                                         [item refreshCell];
+                                                       }];
               };
           } else if ([item.identifier isEqualToString:@"DYYYRemoteConfigURL"]) {
               remoteURLItemRef = item;
