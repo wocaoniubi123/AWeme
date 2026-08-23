@@ -278,7 +278,7 @@ static void DYYYApplySelectionSheetThemeToView(UIView *view, BOOL darkMode) {
     dismissButton.frame = containerVC.view.bounds;
     dismissButton.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [dismissButton addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
-        [weakContainer dismissViewControllerAnimated:YES completion:nil];
+        [weakContainer dismissViewControllerAnimated:NO completion:nil];
     }] forControlEvents:UIControlEventTouchUpInside];
     [containerVC.view addSubview:dismissButton];
 
@@ -324,7 +324,7 @@ static void DYYYApplySelectionSheetThemeToView(UIView *view, BOOL darkMode) {
         button.layer.cornerRadius = 10.0;
         [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
             [[NSUserDefaults standardUserDefaults] setObject:option forKey:preferenceKey];
-            [weakContainer dismissViewControllerAnimated:YES completion:^{
+            [weakContainer dismissViewControllerAnimated:NO completion:^{
                 if (callback) {
                     callback(option);
                 }
@@ -342,7 +342,7 @@ static void DYYYApplySelectionSheetThemeToView(UIView *view, BOOL darkMode) {
         }
     }
 
-    [presentingVC presentViewController:containerVC animated:YES completion:nil];
+    [presentingVC presentViewController:containerVC animated:NO completion:nil];
 
     return savedPreference;
 }
