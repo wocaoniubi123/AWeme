@@ -1,5 +1,6 @@
 #import "DYYYSettingsHelper.h"
 #import <UIKit/UIKit.h>
+#import <PhotosUI/PhotosUI.h>
 #import <objc/runtime.h>
 #import "DYYYConstants.h"
 #import "DYYYPickerDelegates.h"
@@ -535,6 +536,37 @@ extern void *kViewModelKey;
 
 static char kDYYYIconPickerDelegateKey;
 
+static void DYYYSaveIconImageData(NSData *imageData, NSString *targetFilename, AWESettingItemModel *item) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSString *documentsPath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+      NSString *dyyyFolderPath = [documentsPath stringByAppendingPathComponent:@"DYYY"];
+      NSString *imagePath = [dyyyFolderPath stringByAppendingPathComponent:targetFilename];
+
+      NSFileManager *fileManager = [NSFileManager defaultManager];
+      if (![fileManager fileExistsAtPath:dyyyFolderPath]) {
+          [fileManager createDirectoryAtPath:dyyyFolderPath withIntermediateDirectories:YES attributes:nil error:nil];
+      }
+
+      NSData *outputData = imageData;
+      const char *bytes = (const char *)outputData.bytes;
+      BOOL isGIF = (outputData.length >= 6 && (memcmp(bytes, "GIF87a", 6) == 0 || memcmp(bytes, "GIF89a", 6) == 0));
+      if (!isGIF) {
+          UIImage *selectedImage = [UIImage imageWithData:outputData];
+          outputData = selectedImage ? UIImagePNGRepresentation(selectedImage) : nil;
+      }
+
+      BOOL writeSuccess = outputData && [outputData writeToFile:imagePath atomically:YES];
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (writeSuccess) {
+            item.detail = @"已设置";
+            [item refreshCell];
+        } else {
+            [DYYYUtils showToast:@"保存图标失败"];
+        }
+      });
+    });
+}
+
 static UIImagePickerController *DYYYCreateIconImagePicker(NSString *saveFilename, AWESettingItemModel *item) {
     UIImagePickerController *picker = [[UIImagePickerController alloc] init];
     picker.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
@@ -555,48 +587,39 @@ static UIImagePickerController *DYYYCreateIconImagePicker(NSString *saveFilename
           });
           return;
       }
-
       dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSString *documentsPath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-        NSString *dyyyFolderPath = [documentsPath stringByAppendingPathComponent:@"DYYY"];
-        NSString *imagePath = [dyyyFolderPath stringByAppendingPathComponent:targetFilename];
         NSData *imageData = [NSData dataWithContentsOfURL:originalImageURL];
-
         if (!imageData) {
             dispatch_async(dispatch_get_main_queue(), ^{
               [DYYYUtils showToast:@"读取图片数据失败"];
             });
             return;
         }
-
-        NSFileManager *fileManager = [NSFileManager defaultManager];
-        if (![fileManager fileExistsAtPath:dyyyFolderPath]) {
-            [fileManager createDirectoryAtPath:dyyyFolderPath withIntermediateDirectories:YES attributes:nil error:nil];
-        }
-
-        const char *bytes = (const char *)imageData.bytes;
-        BOOL isGIF = (imageData.length >= 6 && (memcmp(bytes, "GIF87a", 6) == 0 || memcmp(bytes, "GIF89a", 6) == 0));
-        if (!isGIF) {
-            UIImage *selectedImage = [UIImage imageWithData:imageData];
-            imageData = selectedImage ? UIImagePNGRepresentation(selectedImage) : nil;
-        }
-
-        BOOL writeSuccess = imageData && [imageData writeToFile:imagePath atomically:YES];
-        dispatch_async(dispatch_get_main_queue(), ^{
-          AWESettingItemModel *strongItem = weakItem;
-          if (writeSuccess) {
-              strongItem.detail = @"已设置";
-              [strongItem refreshCell];
-          } else {
-              [DYYYUtils showToast:@"保存图标失败"];
-          }
-        });
+        DYYYSaveIconImageData(imageData, targetFilename, weakItem);
       });
     };
 
     picker.delegate = pickerDelegate;
     objc_setAssociatedObject(picker, &kDYYYIconPickerDelegateKey, pickerDelegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return picker;
+}
+
+static UIViewController *DYYYCreateIconPicker(NSString *saveFilename, AWESettingItemModel *item) {
+    if (@available(iOS 14.0, *)) {
+        PHPickerConfiguration *config = [[PHPickerConfiguration alloc] init];
+        config.filter = [PHPickerFilter imagesFilter];
+        config.selectionLimit = 1;
+        PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
+        DYYYPHPickerDelegate *pickerDelegate = [[DYYYPHPickerDelegate alloc] init];
+        __weak AWESettingItemModel *weakItem = item;
+        pickerDelegate.completionBlock = ^(NSData *imageData) {
+          DYYYSaveIconImageData(imageData, saveFilename, weakItem);
+        };
+        picker.delegate = pickerDelegate;
+        objc_setAssociatedObject(picker, &kDYYYIconPickerDelegateKey, pickerDelegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return picker;
+    }
+    return DYYYCreateIconImagePicker(saveFilename, item);
 }
 
 static void showIconOptionsDialog(NSString *title, UIImage *previewImage, void (^onClear)(void), void (^onSelect)(void)) {
@@ -636,7 +659,7 @@ static void showIconOptionsDialog(NSString *title, UIImage *previewImage, void (
           previewImage = [UIImage imageWithContentsOfFile:imagePath];
       }
 
-      __block UIImagePickerController *preparedPicker = DYYYCreateIconImagePicker(saveFilename, weakItem);
+      __block UIViewController *preparedPicker = DYYYCreateIconPicker(saveFilename, weakItem);
       showIconOptionsDialog(
           title, previewImage,
           ^{
@@ -651,7 +674,7 @@ static void showIconOptionsDialog(NSString *title, UIImage *previewImage, void (
             }
           },
           ^{
-            UIImagePickerController *picker = preparedPicker ?: DYYYCreateIconImagePicker(saveFilename, weakItem);
+            UIViewController *picker = preparedPicker ?: DYYYCreateIconPicker(saveFilename, weakItem);
             preparedPicker = nil;
             UIViewController *topVC = topView();
             if (!topVC) {

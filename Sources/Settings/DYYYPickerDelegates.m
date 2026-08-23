@@ -1,4 +1,5 @@
 #import "DYYYPickerDelegates.h"
+#import "DYYYUtils.h"
 
 @implementation DYYYImagePickerDelegate
 - (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary *)info {
@@ -10,6 +11,36 @@
 
 - (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
     [picker dismissViewControllerAnimated:YES completion:nil];
+}
+@end
+
+@implementation DYYYPHPickerDelegate
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    if (results.count == 0 || !self.completionBlock) {
+        return;
+    }
+    NSItemProvider *itemProvider = results.firstObject.itemProvider;
+    NSString *typeIdentifier = @"public.image";
+    if ([itemProvider hasItemConformingToTypeIdentifier:@"com.compuserve.gif"]) {
+        typeIdentifier = @"com.compuserve.gif";
+    }
+    [itemProvider loadDataRepresentationForTypeIdentifier:typeIdentifier completionHandler:^(NSData *data, NSError *error) {
+        if (data) {
+            self.completionBlock(data);
+            return;
+        }
+        [itemProvider loadObjectOfClass:[UIImage class] completionHandler:^(id<NSItemProviderReading> object, NSError *loadError) {
+            UIImage *image = (UIImage *)object;
+            if (image) {
+                self.completionBlock(UIImagePNGRepresentation(image));
+            } else {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [DYYYUtils showToast:@"读取图片数据失败"];
+                });
+            }
+        }];
+    }];
 }
 @end
 
