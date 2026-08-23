@@ -3159,8 +3159,47 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
           [securityItems addObject:item];
       }
 
+      // 【控制选项】
+      NSMutableArray<AWESettingItemModel *> *controlItems = [NSMutableArray array];
+      NSArray *controlSettings = @[
+          @{@"identifier" : @"DYYYCalloutSettingsDirect",
+            @"title" : @"呼出设置界面",
+            @"subTitle" : @"勾选此按钮另一个界面将失效",
+            @"detail" : @"",
+            @"cellType" : @37,
+            @"imageName" : @"ic_gearsimplify_outlined_20"},
+          @{@"identifier" : @"DYYYCalloutGesture",
+            @"title" : @"选择呼出手势",
+            @"detail" : @"",
+            @"cellType" : @26,
+            @"imageName" : @"ic_hand_outlined_20"}
+      ];
+
+      for (NSDictionary *dict in controlSettings) {
+          AWESettingItemModel *item = [DYYYSettingsHelper createSettingItem:dict cellTapHandlers:cellTapHandlers];
+          if ([item.identifier isEqualToString:@"DYYYCalloutGesture"]) {
+              NSString *savedGesture = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYCalloutGesture"];
+              item.detail = savedGesture ?: @"双指长按";
+              item.cellTappedBlock = ^{
+                if (DYYYShouldUseInlineOptionsForCurrentScreen(item))
+                    return;
+                NSArray *gestureOptions = @[ @"双指长按", @"双指双击" ];
+                [DYYYOptionsSelectionView showWithPreferenceKey:@"DYYYCalloutGesture"
+                                                   optionsArray:gestureOptions
+                                                     headerText:@"选择呼出手势"
+                                                 onPresentingVC:topView()
+                                               selectionChanged:^(NSString *selectedValue) {
+                                                 item.detail = selectedValue;
+                                                 [item refreshCell];
+                                               }];
+              };
+          }
+          [controlItems addObject:item];
+      }
+
       // 创建并组织所有section
       NSMutableArray *sections = [NSMutableArray array];
+      [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"控制选项" items:controlItems]];
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"播放控制" items:playbackItems]];
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"进度显示" items:progressItems]];
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"弹幕" items:danmuItems]];

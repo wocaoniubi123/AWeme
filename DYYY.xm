@@ -44,6 +44,7 @@
 #import "DYYYMiniProgramRewardBypass.h"
 #import "DYYYPrivacyRecordUploadGuard.h"
 #import "DYYYSettingViewController.h"
+#import "DYYYSettingsHelper.h"
 #import "DYYYToast.h"
 #import "DYYYUtils.h"
 
@@ -4915,18 +4916,48 @@ static void DYYYSyncHiddenFeedAnchorArrangedView(UIView *inner);
 - (instancetype)initWithFrame:(CGRect)frame {
     UIWindow *window = %orig(frame);
     if (window) {
-        UILongPressGestureRecognizer *doubleFingerLongPressGesture = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
-        doubleFingerLongPressGesture.numberOfTouchesRequired = 2;
-        [window addGestureRecognizer:doubleFingerLongPressGesture];
+        NSString *calloutGesture = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYCalloutGesture"];
+        if ([calloutGesture isEqualToString:@"双指双击"]) {
+            UITapGestureRecognizer *doubleFingerDoubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
+            doubleFingerDoubleTap.numberOfTouchesRequired = 2;
+            doubleFingerDoubleTap.numberOfTapsRequired = 2;
+            [window addGestureRecognizer:doubleFingerDoubleTap];
+        } else {
+            UILongPressGestureRecognizer *doubleFingerLongPressGesture = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
+            doubleFingerLongPressGesture.numberOfTouchesRequired = 2;
+            [window addGestureRecognizer:doubleFingerLongPressGesture];
+        }
     }
     return window;
 }
 
 %new
-- (void)handleDoubleFingerLongPressGesture:(UILongPressGestureRecognizer *)gesture {
-    if (gesture.state == UIGestureRecognizerStateBegan) {
-        UIViewController *rootViewController = self.rootViewController;
-        if (rootViewController) {
+- (void)handleDoubleFingerLongPressGesture:(UIGestureRecognizer *)gesture {
+    BOOL isTap = [gesture isKindOfClass:[UITapGestureRecognizer class]];
+    if ((isTap && gesture.state != UIGestureRecognizerStateRecognized) ||
+        (!isTap && gesture.state != UIGestureRecognizerStateBegan)) {
+        return;
+    }
+    UIViewController *rootViewController = self.rootViewController;
+    if (rootViewController) {
+        if (DYYYGetBool(@"DYYYCalloutSettingsDirect")) {
+            BOOL hasAgreed = [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYUserAgreementAccepted"];
+            UINavigationController *nav = nil;
+            if ([rootViewController isKindOfClass:[UITabBarController class]]) {
+                UIViewController *selected = ((UITabBarController *)rootViewController).selectedViewController;
+                nav = [selected isKindOfClass:[UINavigationController class]] ? (UINavigationController *)selected : selected.navigationController;
+            } else if ([rootViewController isKindOfClass:[UINavigationController class]]) {
+                nav = (UINavigationController *)rootViewController;
+            } else {
+                nav = rootViewController.navigationController;
+            }
+            if (nav) {
+                showDYYYSettingsVC(nav.topViewController ?: nav, hasAgreed);
+            } else {
+                UIViewController *settingVC = [[DYYYSettingViewController alloc] init];
+                [rootViewController presentViewController:settingVC animated:YES completion:nil];
+            }
+        } else {
             UIViewController *settingVC = [[DYYYSettingViewController alloc] init];
 
             if (settingVC) {
