@@ -2233,6 +2233,7 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
 @end
 
 static char kDYYYThemeObserverKey;
+static char kDYYYBtnAddedKey;
 
 %hook AWELeftSideBarTopIconHorizontalView
 
@@ -2243,11 +2244,16 @@ static char kDYYYThemeObserverKey;
         if (![accessibilityLabel isEqualToString:@"设置"]) {
             return;
         }
-        UIView *targetSuperView = self.superview.superview.superview ?: self;
-        // 已存在则复用：反复移除/重建会让抖音持有的引用失效，触发 use-after-free 崩溃
-        if ([targetSuperView viewWithTag:232323]) {
+        // 窗口内已存在按钮则复用，避免重复创建导致卡顿/偏移
+        UIWindow *activeWindow = [DYYYUtils getActiveWindow];
+        if ([activeWindow viewWithTag:232323]) {
             return;
         }
+        NSNumber *added = objc_getAssociatedObject(self, &kDYYYBtnAddedKey);
+        if (added.boolValue) {
+            return;
+        }
+        objc_setAssociatedObject(self, &kDYYYBtnAddedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         UIButton *dyyyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
         dyyyBtn.tag = 232323;
         dyyyBtn.accessibilityLabel = @"DYYYSettingsButton";
@@ -2257,13 +2263,12 @@ static char kDYYYThemeObserverKey;
         [dyyyBtn setTitleColor:titleColor forState:UIControlStateNormal];
 
         dyyyBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
-        CGRect frame = self.frame;
-        dyyyBtn.frame = CGRectMake(frame.origin.x + frame.size.width - 40 - 2, 8, 60, 32);
+        dyyyBtn.frame = CGRectMake(self.bounds.size.width - 60 - 2, 8, 60, 32);
         dyyyBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
         dyyyBtn.layer.cornerRadius = 8;
         dyyyBtn.clipsToBounds = YES;
         [dyyyBtn addTarget:self action:@selector(dyyyButtonTapped) forControlEvents:UIControlEventTouchUpInside];
-        [targetSuperView addSubview:dyyyBtn];
+        [self addSubview:dyyyBtn];
         // 抖音主题切换时即时刷新文字颜色（无需重启/重进）；token 存关联对象，避免 observer 泄漏
         __weak UIButton *weakBtn = dyyyBtn;
         NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
@@ -2308,11 +2313,16 @@ static char kDYYYThemeObserverKey;
         if (![accessibilityLabel isEqualToString:@"设置"]) {
             return;
         }
-        UIView *targetSuperView = self.superview.superview.superview ?: self;
-        // 已存在则复用：反复移除/重建会让抖音持有的引用失效，触发 use-after-free 崩溃
-        if ([targetSuperView viewWithTag:232323]) {
+        // 窗口内已存在按钮则复用，避免重复创建导致卡顿/偏移
+        UIWindow *activeWindow = [DYYYUtils getActiveWindow];
+        if ([activeWindow viewWithTag:232323]) {
             return;
         }
+        NSNumber *added = objc_getAssociatedObject(self, &kDYYYBtnAddedKey);
+        if (added.boolValue) {
+            return;
+        }
+        objc_setAssociatedObject(self, &kDYYYBtnAddedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         UIButton *dyyyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
         dyyyBtn.tag = 232323;
         dyyyBtn.accessibilityLabel = @"DYYYSettingsButton";
@@ -2322,13 +2332,12 @@ static char kDYYYThemeObserverKey;
         [dyyyBtn setTitleColor:titleColor forState:UIControlStateNormal];
 
         dyyyBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
-        CGRect frame = self.frame;
-        dyyyBtn.frame = CGRectMake(frame.origin.x + frame.size.width - 60 - 10 - 2, 8, 60, 32);
+        dyyyBtn.frame = CGRectMake(self.bounds.size.width - 60 - 2, 8, 60, 32);
         dyyyBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
         dyyyBtn.layer.cornerRadius = 8;
         dyyyBtn.clipsToBounds = YES;
         [dyyyBtn addTarget:self action:@selector(dyyyButtonTapped) forControlEvents:UIControlEventTouchUpInside];
-        [targetSuperView addSubview:dyyyBtn];
+        [self addSubview:dyyyBtn];
         // 抖音主题切换时即时刷新文字颜色（无需重启/重进）；token 存关联对象，避免 observer 泄漏
         __weak UIButton *weakBtn = dyyyBtn;
         NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
