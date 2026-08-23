@@ -2233,7 +2233,6 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
 @end
 
 static char kDYYYThemeObserverKey;
-static char kDYYYBtnAddedKey;
 
 void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed);
 
@@ -2262,53 +2261,62 @@ static DYYYSidebarEntryTarget *kDYYYSidebarTarget;
 
 - (void)didMoveToSuperview {
     %orig;
+    if (!self.superview) {
+        return;  // 侧边栏关闭、视图被移除时不动按钮，避免按钮被挂到即将销毁的视图上
+    }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!self.superview) {
+            return;  // 延迟期间侧边栏已关闭
+        }
         NSString *accessibilityLabel = self.accessibilityLabel;
         if (![accessibilityLabel isEqualToString:@"设置"]) {
             return;
         }
-        // 窗口内已存在按钮则复用，避免重复创建导致卡顿/偏移
-        UIWindow *activeWindow = [DYYYUtils getActiveWindow];
-        if ([activeWindow viewWithTag:232323]) {
-            return;
-        }
-        NSNumber *added = objc_getAssociatedObject(self, &kDYYYBtnAddedKey);
-        if (added.boolValue) {
-            return;
-        }
-        objc_setAssociatedObject(self, &kDYYYBtnAddedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        UIButton *dyyyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-        dyyyBtn.tag = 232323;
-        dyyyBtn.accessibilityLabel = @"DYYYSettingsButton";
-        [dyyyBtn setTitle:@"DYYY" forState:UIControlStateNormal];
-
-        UIColor *titleColor = [DYYYUtils isDarkMode] ? [UIColor whiteColor] : [UIColor blackColor];
-        [dyyyBtn setTitleColor:titleColor forState:UIControlStateNormal];
-
-        dyyyBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
         UIView *targetSuperView = self.superview.superview.superview ?: self;
-        CGRect frame = self.frame;
-        dyyyBtn.frame = CGRectMake(frame.origin.x + frame.size.width - 40 - 2, 8, 60, 32);
-        dyyyBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-        dyyyBtn.layer.cornerRadius = 8;
-        dyyyBtn.clipsToBounds = YES;
-        if (!kDYYYSidebarTarget) kDYYYSidebarTarget = [DYYYSidebarEntryTarget new];
-        [dyyyBtn addTarget:kDYYYSidebarTarget action:@selector(dyyyButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [targetSuperView addSubview:dyyyBtn];
-        // 抖音主题切换时即时刷新文字颜色（无需重启/重进）；token 存关联对象，避免 observer 泄漏
-        __weak UIButton *weakBtn = dyyyBtn;
-        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
-        id oldObserver = objc_getAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey);
-        if (oldObserver) {
-            [nc removeObserver:oldObserver];
-        }
-        id observer = [nc addObserverForName:@"DYYYThemeChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-            UIButton *b = weakBtn;
-            if (b) {
-                [b setTitleColor:([DYYYUtils isDarkMode] ? [UIColor whiteColor] : [UIColor blackColor]) forState:UIControlStateNormal];
+        UIWindow *activeWindow = [DYYYUtils getActiveWindow];
+        UIButton *dyyyBtn = (UIButton *)[activeWindow viewWithTag:232323];
+        if (!dyyyBtn) {
+            dyyyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+            dyyyBtn.tag = 232323;
+            dyyyBtn.accessibilityLabel = @"DYYYSettingsButton";
+            [dyyyBtn setTitle:@"DYYY" forState:UIControlStateNormal];
+            UIColor *titleColor = [DYYYUtils isDarkMode] ? [UIColor whiteColor] : [UIColor blackColor];
+            [dyyyBtn setTitleColor:titleColor forState:UIControlStateNormal];
+            dyyyBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
+            dyyyBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+            dyyyBtn.layer.cornerRadius = 8;
+            dyyyBtn.clipsToBounds = YES;
+            if (!kDYYYSidebarTarget) kDYYYSidebarTarget = [DYYYSidebarEntryTarget new];
+            [dyyyBtn addTarget:kDYYYSidebarTarget action:@selector(dyyyButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
+            [targetSuperView addSubview:dyyyBtn];
+            // 抖音主题切换时即时刷新文字颜色（无需重启/重进）；token 存关联对象，避免 observer 泄漏
+            __weak UIButton *weakBtn = dyyyBtn;
+            NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+            id oldObserver = objc_getAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey);
+            if (oldObserver) {
+                [nc removeObserver:oldObserver];
             }
-        }];
-        objc_setAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            id observer = [nc addObserverForName:@"DYYYThemeChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+                UIButton *b = weakBtn;
+                if (b) {
+                    [b setTitleColor:([DYYYUtils isDarkMode] ? [UIColor whiteColor] : [UIColor blackColor]) forState:UIControlStateNormal];
+                }
+            }];
+            objc_setAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } else {
+            // 已存在：确保挂在正确视图并可见，不重建避免闪烁
+            if (dyyyBtn.superview != targetSuperView) {
+                [dyyyBtn removeFromSuperview];
+                [targetSuperView addSubview:dyyyBtn];
+            }
+            dyyyBtn.hidden = NO;
+        }
+        // 位置变化时才更新，避免每次打开侧边栏闪动
+        CGRect frame = self.frame;
+        CGRect targetFrame = CGRectMake(frame.origin.x + frame.size.width - 40 - 2, 8, 60, 32);
+        if (!CGRectEqualToRect(dyyyBtn.frame, targetFrame)) {
+            dyyyBtn.frame = targetFrame;
+        }
     });
 }
 
@@ -2321,53 +2329,62 @@ static DYYYSidebarEntryTarget *kDYYYSidebarTarget;
 
 - (void)didMoveToSuperview {
     %orig;
+    if (!self.superview) {
+        return;  // 侧边栏关闭、视图被移除时不动按钮，避免按钮被挂到即将销毁的视图上
+    }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!self.superview) {
+            return;  // 延迟期间侧边栏已关闭
+        }
         NSString *accessibilityLabel = self.accessibilityLabel;
         if (![accessibilityLabel isEqualToString:@"设置"]) {
             return;
         }
-        // 窗口内已存在按钮则复用，避免重复创建导致卡顿/偏移
-        UIWindow *activeWindow = [DYYYUtils getActiveWindow];
-        if ([activeWindow viewWithTag:232323]) {
-            return;
-        }
-        NSNumber *added = objc_getAssociatedObject(self, &kDYYYBtnAddedKey);
-        if (added.boolValue) {
-            return;
-        }
-        objc_setAssociatedObject(self, &kDYYYBtnAddedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        UIButton *dyyyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-        dyyyBtn.tag = 232323;
-        dyyyBtn.accessibilityLabel = @"DYYYSettingsButton";
-        [dyyyBtn setTitle:@"DYYY" forState:UIControlStateNormal];
-
-        UIColor *titleColor = [DYYYUtils isDarkMode] ? [UIColor whiteColor] : [UIColor blackColor];
-        [dyyyBtn setTitleColor:titleColor forState:UIControlStateNormal];
-
-        dyyyBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
         UIView *targetSuperView = self.superview.superview.superview ?: self;
-        CGRect frame = self.frame;
-        dyyyBtn.frame = CGRectMake(frame.origin.x + frame.size.width - 60 - 10 - 2, 8, 60, 32);
-        dyyyBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-        dyyyBtn.layer.cornerRadius = 8;
-        dyyyBtn.clipsToBounds = YES;
-        if (!kDYYYSidebarTarget) kDYYYSidebarTarget = [DYYYSidebarEntryTarget new];
-        [dyyyBtn addTarget:kDYYYSidebarTarget action:@selector(dyyyButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [targetSuperView addSubview:dyyyBtn];
-        // 抖音主题切换时即时刷新文字颜色（无需重启/重进）；token 存关联对象，避免 observer 泄漏
-        __weak UIButton *weakBtn = dyyyBtn;
-        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
-        id oldObserver = objc_getAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey);
-        if (oldObserver) {
-            [nc removeObserver:oldObserver];
-        }
-        id observer = [nc addObserverForName:@"DYYYThemeChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-            UIButton *b = weakBtn;
-            if (b) {
-                [b setTitleColor:([DYYYUtils isDarkMode] ? [UIColor whiteColor] : [UIColor blackColor]) forState:UIControlStateNormal];
+        UIWindow *activeWindow = [DYYYUtils getActiveWindow];
+        UIButton *dyyyBtn = (UIButton *)[activeWindow viewWithTag:232323];
+        if (!dyyyBtn) {
+            dyyyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+            dyyyBtn.tag = 232323;
+            dyyyBtn.accessibilityLabel = @"DYYYSettingsButton";
+            [dyyyBtn setTitle:@"DYYY" forState:UIControlStateNormal];
+            UIColor *titleColor = [DYYYUtils isDarkMode] ? [UIColor whiteColor] : [UIColor blackColor];
+            [dyyyBtn setTitleColor:titleColor forState:UIControlStateNormal];
+            dyyyBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
+            dyyyBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+            dyyyBtn.layer.cornerRadius = 8;
+            dyyyBtn.clipsToBounds = YES;
+            if (!kDYYYSidebarTarget) kDYYYSidebarTarget = [DYYYSidebarEntryTarget new];
+            [dyyyBtn addTarget:kDYYYSidebarTarget action:@selector(dyyyButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
+            [targetSuperView addSubview:dyyyBtn];
+            // 抖音主题切换时即时刷新文字颜色（无需重启/重进）；token 存关联对象，避免 observer 泄漏
+            __weak UIButton *weakBtn = dyyyBtn;
+            NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+            id oldObserver = objc_getAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey);
+            if (oldObserver) {
+                [nc removeObserver:oldObserver];
             }
-        }];
-        objc_setAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            id observer = [nc addObserverForName:@"DYYYThemeChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+                UIButton *b = weakBtn;
+                if (b) {
+                    [b setTitleColor:([DYYYUtils isDarkMode] ? [UIColor whiteColor] : [UIColor blackColor]) forState:UIControlStateNormal];
+                }
+            }];
+            objc_setAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } else {
+            // 已存在：确保挂在正确视图并可见，不重建避免闪烁
+            if (dyyyBtn.superview != targetSuperView) {
+                [dyyyBtn removeFromSuperview];
+                [targetSuperView addSubview:dyyyBtn];
+            }
+            dyyyBtn.hidden = NO;
+        }
+        // 位置变化时才更新，避免每次打开侧边栏闪动
+        CGRect frame = self.frame;
+        CGRect targetFrame = CGRectMake(frame.origin.x + frame.size.width - 60 - 10 - 2, 8, 60, 32);
+        if (!CGRectEqualToRect(dyyyBtn.frame, targetFrame)) {
+            dyyyBtn.frame = targetFrame;
+        }
     });
 }
 
