@@ -2232,6 +2232,8 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
 @interface AWELeftSideBarTopIconHorizontalView : UIView
 @end
 
+static char kDYYYThemeObserverKey;
+
 %hook AWELeftSideBarTopIconHorizontalView
 
 - (void)didMoveToSuperview {
@@ -2242,9 +2244,9 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
             return;
         }
         UIView *targetSuperView = self.superview.superview.superview ?: self;
-        UIButton *oldBtn = (UIButton *)[targetSuperView viewWithTag:232323];
-        if (oldBtn) {
-            [oldBtn removeFromSuperview];
+        // 已存在则复用：反复移除/重建会让抖音持有的引用失效，触发 use-after-free 崩溃
+        if ([targetSuperView viewWithTag:232323]) {
+            return;
         }
         UIButton *dyyyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
         dyyyBtn.tag = 232323;
@@ -2262,14 +2264,20 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
         dyyyBtn.clipsToBounds = YES;
         [dyyyBtn addTarget:self action:@selector(dyyyButtonTapped) forControlEvents:UIControlEventTouchUpInside];
         [targetSuperView addSubview:dyyyBtn];
-        // 抖音主题切换时即时刷新文字颜色（无需重启/重进）
+        // 抖音主题切换时即时刷新文字颜色（无需重启/重进）；token 存关联对象，避免 observer 泄漏
         __weak UIButton *weakBtn = dyyyBtn;
-        [[NSNotificationCenter defaultCenter] addObserverForName:@"DYYYThemeChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+        id oldObserver = objc_getAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey);
+        if (oldObserver) {
+            [nc removeObserver:oldObserver];
+        }
+        id observer = [nc addObserverForName:@"DYYYThemeChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
             UIButton *b = weakBtn;
             if (b) {
                 [b setTitleColor:([DYYYUtils isDarkMode] ? [UIColor whiteColor] : [UIColor blackColor]) forState:UIControlStateNormal];
             }
         }];
+        objc_setAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     });
 }
 
@@ -2301,9 +2309,9 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
             return;
         }
         UIView *targetSuperView = self.superview.superview.superview ?: self;
-        UIButton *oldBtn = (UIButton *)[targetSuperView viewWithTag:232323];
-        if (oldBtn) {
-            [oldBtn removeFromSuperview];
+        // 已存在则复用：反复移除/重建会让抖音持有的引用失效，触发 use-after-free 崩溃
+        if ([targetSuperView viewWithTag:232323]) {
+            return;
         }
         UIButton *dyyyBtn = [UIButton buttonWithType:UIButtonTypeSystem];
         dyyyBtn.tag = 232323;
@@ -2321,14 +2329,20 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
         dyyyBtn.clipsToBounds = YES;
         [dyyyBtn addTarget:self action:@selector(dyyyButtonTapped) forControlEvents:UIControlEventTouchUpInside];
         [targetSuperView addSubview:dyyyBtn];
-        // 抖音主题切换时即时刷新文字颜色（无需重启/重进）
+        // 抖音主题切换时即时刷新文字颜色（无需重启/重进）；token 存关联对象，避免 observer 泄漏
         __weak UIButton *weakBtn = dyyyBtn;
-        [[NSNotificationCenter defaultCenter] addObserverForName:@"DYYYThemeChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+        id oldObserver = objc_getAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey);
+        if (oldObserver) {
+            [nc removeObserver:oldObserver];
+        }
+        id observer = [nc addObserverForName:@"DYYYThemeChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
             UIButton *b = weakBtn;
             if (b) {
                 [b setTitleColor:([DYYYUtils isDarkMode] ? [UIColor whiteColor] : [UIColor blackColor]) forState:UIControlStateNormal];
             }
         }];
+        objc_setAssociatedObject(dyyyBtn, &kDYYYThemeObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     });
 }
 
