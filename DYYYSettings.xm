@@ -3184,16 +3184,16 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 if (DYYYShouldUseInlineOptionsForCurrentScreen(item))
                     return;
                 NSArray *gestureOptions = @[ @"双指长按", @"双指双击" ];
-                [DYYYOptionsSelectionView showWithPreferenceKey:@"DYYYCalloutGesture"
-                                                   optionsArray:gestureOptions
-                                                     headerText:@"选择呼出手势"
-                                                 onPresentingVC:topView()
-                                               selectionChanged:^(NSString *selectedValue) {
-                                                 item.detail = selectedValue;
-                                                 [item refreshCell];
-                                                 // 通知呼出手势动态替换，无需重启
-                                                 [[NSNotificationCenter defaultCenter] postNotificationName:@"DYYYCalloutGestureChangedNotification" object:nil];
-                                               }];
+                [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYCalloutGesture"
+                                                           optionsArray:gestureOptions
+                                                             headerText:@"选择呼出手势"
+                                                         onPresentingVC:topView()
+                                                       selectionChanged:^(NSString *selectedValue) {
+                                                         item.detail = selectedValue;
+                                                         [item refreshCell];
+                                                         // 通知呼出手势动态替换，无需重启
+                                                         [[NSNotificationCenter defaultCenter] postNotificationName:@"DYYYCalloutGestureChangedNotification" object:nil];
+                                                       }];
               };
           }
           [controlItems addObject:item];

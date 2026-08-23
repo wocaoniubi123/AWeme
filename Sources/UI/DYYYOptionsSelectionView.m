@@ -251,4 +251,100 @@ static void DYYYApplySelectionSheetThemeToView(UIView *view, BOOL darkMode) {
     return savedPreference;
 }
 
++ (NSString *)showCenteredWithPreferenceKey:(NSString *)preferenceKey
+                               optionsArray:(NSArray<NSString *> *)optionsArray
+                                 headerText:(NSString *)headerText
+                             onPresentingVC:(UIViewController *)presentingVC
+                           selectionChanged:(void (^)(NSString *selectedValue))callback {
+    NSString *savedPreference = [[NSUserDefaults standardUserDefaults] stringForKey:preferenceKey];
+    if (!savedPreference && optionsArray.count > 0) {
+        savedPreference = optionsArray[0];
+    }
+
+    BOOL isDarkMode = ![DYYYUtils usesDouyinLightBackground];
+    UIColor *cardColor = DYYYSelectionSheetBackgroundColor(isDarkMode);
+    UIColor *textColor = DYYYSelectionSheetTextColor(isDarkMode);
+    UIColor *accentColor = [UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:1.0];
+    UIColor *separatorColor = DYYYSelectionSheetSeparatorColor(isDarkMode);
+
+    UIViewController *containerVC = [[UIViewController alloc] init];
+    containerVC.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    containerVC.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+    containerVC.view.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
+    __weak UIViewController *weakContainer = containerVC;
+
+    // 遮罩点击关闭
+    UIButton *dismissButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    dismissButton.frame = containerVC.view.bounds;
+    dismissButton.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [dismissButton addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+        [weakContainer dismissViewControllerAnimated:YES completion:nil];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [containerVC.view addSubview:dismissButton];
+
+    // 居中卡片
+    CGFloat cardWidth = MIN(CGRectGetWidth([UIScreen mainScreen].bounds) - 72.0, 300.0);
+    CGFloat titleHeight = 56.0;
+    CGFloat optionHeight = 48.0;
+    CGFloat cardHeight = titleHeight + optionHeight * optionsArray.count + 16.0;
+
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, cardWidth, cardHeight)];
+    card.center = containerVC.view.center;
+    card.backgroundColor = cardColor;
+    card.layer.cornerRadius = 16.0;
+    card.layer.shadowColor = [UIColor blackColor].CGColor;
+    card.layer.shadowOpacity = 0.3;
+    card.layer.shadowRadius = 24.0;
+    card.layer.shadowOffset = CGSizeMake(0, 10);
+    card.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin |
+                            UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+    [containerVC.view addSubview:card];
+
+    UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, cardWidth, titleHeight)];
+    titleLabel.text = headerText;
+    titleLabel.font = [UIFont boldSystemFontOfSize:16.0];
+    titleLabel.textColor = textColor;
+    titleLabel.textAlignment = NSTextAlignmentCenter;
+    [card addSubview:titleLabel];
+
+    UIView *titleSeparator = [[UIView alloc] initWithFrame:CGRectMake(0, titleHeight, cardWidth, 0.5)];
+    titleSeparator.backgroundColor = separatorColor;
+    [card addSubview:titleSeparator];
+
+    for (int i = 0; i < optionsArray.count; i++) {
+        NSString *option = optionsArray[i];
+        BOOL selected = [savedPreference isEqualToString:option];
+        CGFloat y = titleHeight + i * optionHeight;
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+        button.frame = CGRectMake(12, y + 4, cardWidth - 24, optionHeight - 8);
+        [button setTitle:option forState:UIControlStateNormal];
+        button.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:selected ? UIFontWeightSemibold : UIFontWeightRegular];
+        [button setTitleColor:selected ? accentColor : textColor forState:UIControlStateNormal];
+        button.backgroundColor = selected ? [accentColor colorWithAlphaComponent:0.12] : [UIColor clearColor];
+        button.layer.cornerRadius = 10.0;
+        [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+            [[NSUserDefaults standardUserDefaults] setObject:option forKey:preferenceKey];
+            [weakContainer dismissViewControllerAnimated:YES completion:^{
+                if (callback) {
+                    callback(option);
+                }
+            }];
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [card addSubview:button];
+
+        if (selected) {
+            UILabel *checkLabel = [[UILabel alloc] initWithFrame:CGRectMake(cardWidth - 24 - 32, y + 4, 32, optionHeight - 8)];
+            checkLabel.text = @"✓";
+            checkLabel.textColor = accentColor;
+            checkLabel.font = [UIFont boldSystemFontOfSize:16.0];
+            checkLabel.textAlignment = NSTextAlignmentRight;
+            [card addSubview:checkLabel];
+        }
+    }
+
+    [presentingVC presentViewController:containerVC animated:YES completion:nil];
+
+    return savedPreference;
+}
+
 @end
