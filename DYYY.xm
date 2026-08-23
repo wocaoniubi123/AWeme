@@ -16992,6 +16992,30 @@ static void DYYYRemoveAppLifecycleObservers(void) {
                 self.transform = CGAffineTransformIdentity;
                 DYYYApplyPlayInteractionLeftStackElementTransforms(self);
             }
+
+            // 私信分享视频：昵称文案区强制固定在底部，不随视频比例上移
+            UIViewController *chatVC = [DYYYUtils firstAvailableViewControllerFromView:self];
+            if ([chatVC isKindOfClass:%c(AWEPlayInteractionViewController)]) {
+                NSString *chatRefer = [(AWEPlayInteractionViewController *)chatVC referString];
+                if ([chatRefer isEqualToString:@"chat"]) {
+                    UIView *stackSuperview = self.superview;
+                    if (stackSuperview && CGRectGetHeight(stackSuperview.bounds) > 0) {
+                        CGFloat superHeight = CGRectGetHeight(stackSuperview.bounds);
+                        UIWindow *win = [DYYYUtils getActiveWindow];
+                        CGFloat safeBottom = win ? win.safeAreaInsets.bottom : 0;
+                        CGFloat inputBarHeight = 56.0 + safeBottom;
+                        CGFloat targetMaxY = superHeight - inputBarHeight;
+                        // 用 bounds + center 计算原始底部位置，不受 transform 影响
+                        CGFloat currentBottom = self.center.y + CGRectGetHeight(self.bounds) / 2.0;
+                        CGFloat offset = targetMaxY - currentBottom;
+                        if (fabs(offset) > 1.0) {
+                            CGAffineTransform curT = self.transform;
+                            CGAffineTransform newT = CGAffineTransformTranslate(curT, 0, offset);
+                            DYYYSetViewTransformWithoutAnimation(self, newT);
+                        }
+                    }
+                }
+            }
         }
     }
 }
