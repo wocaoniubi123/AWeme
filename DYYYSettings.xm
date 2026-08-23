@@ -3191,6 +3191,8 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                                                selectionChanged:^(NSString *selectedValue) {
                                                  item.detail = selectedValue;
                                                  [item refreshCell];
+                                                 // 通知呼出手势动态替换，无需重启
+                                                 [[NSNotificationCenter defaultCenter] postNotificationName:@"DYYYCalloutGestureChangedNotification" object:nil];
                                                }];
               };
           }

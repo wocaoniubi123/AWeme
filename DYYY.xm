@@ -4912,21 +4912,53 @@ static void DYYYSyncHiddenFeedAnchorArrangedView(UIView *inner);
 
 %group DYYYSettingsGesture
 
+static char kDYYYCalloutGestureKey;
+static char kDYYYCalloutGestureObserverKey;
+
 %hook UIWindow
 - (instancetype)initWithFrame:(CGRect)frame {
     UIWindow *window = %orig(frame);
     if (window) {
-        // 同时挂双指长按与双指双击，触发时按设置判断，切换手势无需重启
-        UILongPressGestureRecognizer *doubleFingerLongPressGesture = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
-        doubleFingerLongPressGesture.numberOfTouchesRequired = 2;
-        [window addGestureRecognizer:doubleFingerLongPressGesture];
+        [window installDYYYCalloutGesture];
+        // 手势设置变化时动态替换，避免双指长按与双指双击共存
+        __weak UIWindow *weakWindow = window;
+        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+        id oldObserver = objc_getAssociatedObject(window, &kDYYYCalloutGestureObserverKey);
+        if (oldObserver) {
+            [nc removeObserver:oldObserver];
+        }
+        id observer = [nc addObserverForName:@"DYYYCalloutGestureChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+            UIWindow *w = weakWindow;
+            if (w) {
+                [w installDYYYCalloutGesture];
+            }
+        }];
+        objc_setAssociatedObject(window, &kDYYYCalloutGestureObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return window;
+}
 
+%new
+- (void)installDYYYCalloutGesture {
+    UIGestureRecognizer *oldGesture = objc_getAssociatedObject(self, &kDYYYCalloutGestureKey);
+    if (oldGesture) {
+        [self removeGestureRecognizer:oldGesture];
+        objc_setAssociatedObject(self, &kDYYYCalloutGestureKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    NSString *calloutGesture = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYCalloutGesture"];
+    UIGestureRecognizer *newGesture = nil;
+    if ([calloutGesture isEqualToString:@"双指双击"]) {
         UITapGestureRecognizer *doubleFingerDoubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
         doubleFingerDoubleTap.numberOfTouchesRequired = 2;
         doubleFingerDoubleTap.numberOfTapsRequired = 2;
-        [window addGestureRecognizer:doubleFingerDoubleTap];
+        newGesture = doubleFingerDoubleTap;
+    } else {
+        UILongPressGestureRecognizer *doubleFingerLongPressGesture = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
+        doubleFingerLongPressGesture.numberOfTouchesRequired = 2;
+        newGesture = doubleFingerLongPressGesture;
     }
-    return window;
+    [self addGestureRecognizer:newGesture];
+    objc_setAssociatedObject(self, &kDYYYCalloutGestureKey, newGesture, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 %new
