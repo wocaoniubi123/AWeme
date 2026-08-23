@@ -28,11 +28,12 @@ static UIColor *DYYYSelectionSheetSeparatorColor(BOOL darkMode) {
 + (NSString *)showCenteredWithPreferenceKey:(NSString *)preferenceKey
                                optionsArray:(NSArray<NSString *> *)optionsArray
                                  headerText:(NSString *)headerText
+                          defaultSelectedValue:(NSString *)defaultSelectedValue
                              onPresentingVC:(UIViewController *)presentingVC
                            selectionChanged:(void (^)(NSString *selectedValue))callback {
     NSString *savedPreference = [[NSUserDefaults standardUserDefaults] stringForKey:preferenceKey];
-    if (!savedPreference && optionsArray.count > 0) {
-        savedPreference = optionsArray[0];
+    if (!savedPreference) {
+        savedPreference = defaultSelectedValue;
     }
 
     BOOL isDarkMode = ![DYYYUtils usesDouyinLightBackground];

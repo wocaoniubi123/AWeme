@@ -2537,6 +2537,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYDefaultSpeed"
                                                            optionsArray:speedOptions
                                                              headerText:@"选择默认倍速"
+                                                    defaultSelectedValue:@"1.0x"
                                                          onPresentingVC:topView()
                                                        selectionChanged:^(NSString *selectedValue) {
                                                          item.detail = selectedValue;
@@ -2553,6 +2554,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYLongPressSpeed"
                                                            optionsArray:speedOptions
                                                              headerText:@"选择右侧长按倍速"
+                                                    defaultSelectedValue:@"2.0x"
                                                          onPresentingVC:topView()
                                                        selectionChanged:^(NSString *selectedValue) {
                                                          item.detail = selectedValue;
@@ -2610,6 +2612,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYScheduleStyle"
                                                            optionsArray:styleOptions
                                                              headerText:@"选择进度时长样式"
+                                                    defaultSelectedValue:@"默认"
                                                          onPresentingVC:topView()
                                                        selectionChanged:^(NSString *selectedValue) {
                                                          item.detail = selectedValue;
@@ -2787,6 +2790,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYLabelStyle"
                                                            optionsArray:styleOptions
                                                              headerText:@"选择文案标签样式"
+                                                    defaultSelectedValue:@"默认"
                                                          onPresentingVC:topView()
                                                        selectionChanged:^(NSString *selectedValue) {
                                                          item.detail = selectedValue;
@@ -2859,6 +2863,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYHDRMode"
                                                            optionsArray:options
                                                              headerText:@"选择 HDR 处理模式"
+                                                    defaultSelectedValue:@"关闭"
                                                          onPresentingVC:topView()
                                                        selectionChanged:^(NSString *selectedValue) {
                                                          item.detail = selectedValue;
@@ -2909,6 +2914,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYLiveQuality"
                                                            optionsArray:qualities
                                                              headerText:@"选择默认直播画质\n无对应画质时会切换到比选择画质低一级的画质"
+                                                    defaultSelectedValue:@"自动"
                                                          onPresentingVC:topView()
                                                        selectionChanged:^(NSString *selectedValue) {
                                                          item.detail = selectedValue;
@@ -3187,6 +3193,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYCalloutGesture"
                                                            optionsArray:gestureOptions
                                                              headerText:@"选择呼出手势"
+                                                    defaultSelectedValue:@"双指长按"
                                                          onPresentingVC:topView()
                                                        selectionChanged:^(NSString *selectedValue) {
                                                          item.detail = selectedValue;
@@ -4880,6 +4887,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
                 [DYYYOptionsSelectionView showCenteredWithPreferenceKey:@"DYYYABTestModeString"
                                                            optionsArray:modeOptions
                                                              headerText:@"选择本地配置的应用方式"
+                                                    defaultSelectedValue:@"替换模式：忽略原配置，使用新数据"
                                                          onPresentingVC:topView()
                                                        selectionChanged:^(NSString *selectedValue) {
                                                          BOOL isPatchMode = [DYYYABTestHook isPatchMode];
