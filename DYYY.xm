@@ -4916,17 +4916,15 @@ static void DYYYSyncHiddenFeedAnchorArrangedView(UIView *inner);
 - (instancetype)initWithFrame:(CGRect)frame {
     UIWindow *window = %orig(frame);
     if (window) {
-        NSString *calloutGesture = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYCalloutGesture"];
-        if ([calloutGesture isEqualToString:@"双指双击"]) {
-            UITapGestureRecognizer *doubleFingerDoubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
-            doubleFingerDoubleTap.numberOfTouchesRequired = 2;
-            doubleFingerDoubleTap.numberOfTapsRequired = 2;
-            [window addGestureRecognizer:doubleFingerDoubleTap];
-        } else {
-            UILongPressGestureRecognizer *doubleFingerLongPressGesture = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
-            doubleFingerLongPressGesture.numberOfTouchesRequired = 2;
-            [window addGestureRecognizer:doubleFingerLongPressGesture];
-        }
+        // 同时挂双指长按与双指双击，触发时按设置判断，切换手势无需重启
+        UILongPressGestureRecognizer *doubleFingerLongPressGesture = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
+        doubleFingerLongPressGesture.numberOfTouchesRequired = 2;
+        [window addGestureRecognizer:doubleFingerLongPressGesture];
+
+        UITapGestureRecognizer *doubleFingerDoubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
+        doubleFingerDoubleTap.numberOfTouchesRequired = 2;
+        doubleFingerDoubleTap.numberOfTapsRequired = 2;
+        [window addGestureRecognizer:doubleFingerDoubleTap];
     }
     return window;
 }
@@ -4934,6 +4932,11 @@ static void DYYYSyncHiddenFeedAnchorArrangedView(UIView *inner);
 %new
 - (void)handleDoubleFingerLongPressGesture:(UIGestureRecognizer *)gesture {
     BOOL isTap = [gesture isKindOfClass:[UITapGestureRecognizer class]];
+    NSString *calloutGesture = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYCalloutGesture"];
+    BOOL wantDoubleTap = [calloutGesture isEqualToString:@"双指双击"];
+    if (isTap != wantDoubleTap) {
+        return;  // 触发的手势与当前设置不符，切换手势无需重启
+    }
     if ((isTap && gesture.state != UIGestureRecognizerStateRecognized) ||
         (!isTap && gesture.state != UIGestureRecognizerStateBegan)) {
         return;
