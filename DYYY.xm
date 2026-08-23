@@ -5638,6 +5638,25 @@ static void DYYYSetViewTransformWithoutAnimation(UIView *view, CGAffineTransform
     }];
 }
 
+// 递归查找私信分享视频界面的快捷回复栏视图（AWEIMFeedVideoQuickReplayInputViewController.view）
+static UIView *DYYYFindQuickReplyInputView(UIView *root) {
+    Class quickReplyClass = objc_getClass("AWEIMFeedVideoQuickReplayInputViewController");
+    if (!quickReplyClass) {
+        return nil;
+    }
+    for (UIView *sub in root.subviews) {
+        UIResponder *responder = sub.nextResponder;
+        if (responder && [responder isKindOfClass:quickReplyClass]) {
+            return sub;
+        }
+        UIView *found = DYYYFindQuickReplyInputView(sub);
+        if (found) {
+            return found;
+        }
+    }
+    return nil;
+}
+
 // 绕左边缘缩放并叠加平移：左缘默认不动，可再叠加受控的 extraTx
 static void DYYYApplyLeftAlignedScaleAndOffsetXY(UIView *view, CGFloat scale, CGFloat extraTx, CGFloat verticalOffset) {
     if (!view) {
@@ -16993,25 +17012,35 @@ static void DYYYRemoveAppLifecycleObservers(void) {
                 DYYYApplyPlayInteractionLeftStackElementTransforms(self);
             }
 
-            // 私信分享视频：昵称文案区强制固定在底部，不随视频比例上移
+            // 私信分享视频：昵称文案区固定贴近快捷回复栏顶部，不随视频比例上移
             UIViewController *chatVC = [DYYYUtils firstAvailableViewControllerFromView:self];
             if ([chatVC isKindOfClass:%c(AWEPlayInteractionViewController)]) {
                 NSString *chatRefer = [(AWEPlayInteractionViewController *)chatVC referString];
                 if ([chatRefer isEqualToString:@"chat"]) {
-                    UIView *stackSuperview = self.superview;
-                    if (stackSuperview && CGRectGetHeight(stackSuperview.bounds) > 0) {
-                        CGFloat superHeight = CGRectGetHeight(stackSuperview.bounds);
-                        UIWindow *win = [DYYYUtils getActiveWindow];
-                        CGFloat safeBottom = win ? win.safeAreaInsets.bottom : 0;
-                        CGFloat inputBarHeight = 56.0 + safeBottom;
-                        CGFloat targetMaxY = superHeight - inputBarHeight;
-                        // 用 bounds + center 计算原始底部位置，不受 transform 影响
-                        CGFloat currentBottom = self.center.y + CGRectGetHeight(self.bounds) / 2.0;
-                        CGFloat offset = targetMaxY - currentBottom;
-                        if (fabs(offset) > 1.0) {
-                            CGAffineTransform curT = self.transform;
-                            CGAffineTransform newT = CGAffineTransformTranslate(curT, 0, offset);
-                            DYYYSetViewTransformWithoutAnimation(self, newT);
+                    UIWindow *win = [DYYYUtils getActiveWindow];
+                    UIView *interactionView = ((AWEPlayInteractionViewController *)chatVC).view;
+                    if (win && interactionView && interactionView.window) {
+                        // 目标：快捷回复栏顶部；找不到则退回 interaction view 底部
+                        UIView *quickReplyView = DYYYFindQuickReplyInputView(win);
+                        CGFloat targetMaxY = 0;
+                        if (quickReplyView && quickReplyView.window) {
+                            CGRect quickFrame = [quickReplyView convertRect:quickReplyView.bounds toView:win];
+                            targetMaxY = CGRectGetMinY(quickFrame);
+                        } else {
+                            CGRect interactionFrame = [interactionView convertRect:interactionView.bounds toView:win];
+                            targetMaxY = CGRectGetMaxY(interactionFrame);
+                        }
+                        // 昵称 Stack 底部在窗口坐标系中的位置（用 center+bounds，不受 transform 影响）
+                        UIView *stackSuperview = self.superview;
+                        if (stackSuperview) {
+                            CGPoint stackCenterInWindow = [stackSuperview convertPoint:self.center toView:win];
+                            CGFloat stackBottomInWindow = stackCenterInWindow.y + CGRectGetHeight(self.bounds) / 2.0;
+                            CGFloat offset = targetMaxY - stackBottomInWindow;
+                            if (fabs(offset) > 1.0) {
+                                CGAffineTransform curT = self.transform;
+                                CGAffineTransform newT = CGAffineTransformTranslate(curT, 0, offset);
+                                DYYYSetViewTransformWithoutAnimation(self, newT);
+                            }
                         }
                     }
                 }
