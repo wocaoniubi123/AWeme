@@ -4924,12 +4924,12 @@ static void DYYYInstallCalloutGesture(UIWindow *window) {
     NSString *calloutGesture = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYCalloutGesture"];
     UIGestureRecognizer *newGesture = nil;
     if ([calloutGesture isEqualToString:@"双指双击"]) {
-        UITapGestureRecognizer *doubleFingerDoubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
+        UITapGestureRecognizer *doubleFingerDoubleTap = [[UITapGestureRecognizer alloc] initWithTarget:window action:@selector(handleDoubleFingerLongPressGesture:)];
         doubleFingerDoubleTap.numberOfTouchesRequired = 2;
         doubleFingerDoubleTap.numberOfTapsRequired = 2;
         newGesture = doubleFingerDoubleTap;
     } else {
-        UILongPressGestureRecognizer *doubleFingerLongPressGesture = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleFingerLongPressGesture:)];
+        UILongPressGestureRecognizer *doubleFingerLongPressGesture = [[UILongPressGestureRecognizer alloc] initWithTarget:window action:@selector(handleDoubleFingerLongPressGesture:)];
         doubleFingerLongPressGesture.numberOfTouchesRequired = 2;
         newGesture = doubleFingerLongPressGesture;
     }
