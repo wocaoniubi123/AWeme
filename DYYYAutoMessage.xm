@@ -1118,7 +1118,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             // 该好友今日已发送过则跳过（隔天 0 点后可继续）
             if ([DYYYAutoMessageManager hasSentSparkTodayForFriend:uid]) {
                 DYYYShareLog(@"[DYYY] 续火花发送：好友 %@(%@) 今日已发送，跳过", f[@"nickname"], uid);
-                [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"statusText" : @"今日已发送", @"statusColor" : skippedColor}];
+                [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"今日已发送", @"statusColor" : skippedColor}];
                 continue;
             }
 
@@ -1165,10 +1165,10 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 sentCount++;
                 // 记录该好友今日已发送（隔天 0 点后可继续）
                 [DYYYAutoMessageManager markSparkSentTodayForFriend:uid];
-                [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"statusText" : @"发送成功", @"statusColor" : successColor}];
+                [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"发送成功", @"statusColor" : successColor}];
             } @catch (NSException *e) {
                 [failNames addObject:nickname];
-                [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"statusText" : @"发送失败", @"statusColor" : failColor}];
+                [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"发送失败", @"statusColor" : failColor}];
                 DYYYShareLog(@"[DYYY] 续火花发送：好友 %@ 发送异常: %@", nickname, e);
             }
         }
@@ -2257,8 +2257,16 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
             }
             NSString *statusText = [s[@"statusText"] isKindOfClass:[NSString class]] ? s[@"statusText"] : @"";
             UIColor *statusColor = [s[@"statusColor"] isKindOfClass:[UIColor class]] ? s[@"statusColor"] : secondaryText;
+            NSString *avatar = [s[@"avatar"] isKindOfClass:[NSString class]] ? s[@"avatar"] : @"";
 
-            UILabel *nameLabel = [[UILabel alloc] initWithFrame:CGRectMake(10, y, nameW, rowH)];
+            UIImageView *avatarView = [[UIImageView alloc] initWithFrame:CGRectMake(10, y + (rowH - 18.0) / 2, 18, 18)];
+            avatarView.contentMode = UIViewContentModeScaleAspectFill;
+            avatarView.clipsToBounds = YES;
+            avatarView.layer.cornerRadius = 9;
+            [scrollView addSubview:avatarView];
+            DYYYAM_SetAvatar(avatar, avatarView);
+
+            UILabel *nameLabel = [[UILabel alloc] initWithFrame:CGRectMake(34, y, nameW - 24, rowH)];
             nameLabel.text = nickname;
             nameLabel.font = [UIFont systemFontOfSize:13.0];
             nameLabel.textColor = primaryText;
