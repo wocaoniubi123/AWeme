@@ -2235,6 +2235,29 @@ static void DYYYBuildSettingsSearchIndexIfNeeded(NSArray<AWESettingItemModel *> 
 static char kDYYYThemeObserverKey;
 static char kDYYYBtnAddedKey;
 
+void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed);
+
+@interface DYYYSidebarEntryTarget : NSObject
+- (void)dyyyButtonTapped:(UIButton *)sender;
+@end
+
+@implementation DYYYSidebarEntryTarget
+- (void)dyyyButtonTapped:(UIButton *)sender {
+    UIViewController *targetVC = [DYYYSettingsHelper findViewController:sender.superview];
+    if (!targetVC) {
+        UIWindow *activeWindow = [DYYYUtils getActiveWindow];
+        targetVC = activeWindow.rootViewController ?: [DYYYUtils topView];
+        while (targetVC.presentedViewController) {
+            targetVC = targetVC.presentedViewController;
+        }
+    }
+    BOOL hasAgreed = [DYYYSettingsHelper getUserDefaults:@"DYYYUserAgreementAccepted"];
+    showDYYYSettingsVC(targetVC, hasAgreed);
+}
+@end
+
+static DYYYSidebarEntryTarget *kDYYYSidebarTarget;
+
 %hook AWELeftSideBarTopIconHorizontalView
 
 - (void)didMoveToSuperview {
@@ -2263,12 +2286,15 @@ static char kDYYYBtnAddedKey;
         [dyyyBtn setTitleColor:titleColor forState:UIControlStateNormal];
 
         dyyyBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
-        dyyyBtn.frame = CGRectMake(self.bounds.size.width - 60 - 2, 8, 60, 32);
+        UIView *targetSuperView = self.superview.superview.superview ?: self;
+        CGRect frame = self.frame;
+        dyyyBtn.frame = CGRectMake(frame.origin.x + frame.size.width - 40 - 2, 8, 60, 32);
         dyyyBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
         dyyyBtn.layer.cornerRadius = 8;
         dyyyBtn.clipsToBounds = YES;
-        [dyyyBtn addTarget:self action:@selector(dyyyButtonTapped) forControlEvents:UIControlEventTouchUpInside];
-        [self addSubview:dyyyBtn];
+        if (!kDYYYSidebarTarget) kDYYYSidebarTarget = [DYYYSidebarEntryTarget new];
+        [dyyyBtn addTarget:kDYYYSidebarTarget action:@selector(dyyyButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [targetSuperView addSubview:dyyyBtn];
         // 抖音主题切换时即时刷新文字颜色（无需重启/重进）；token 存关联对象，避免 observer 泄漏
         __weak UIButton *weakBtn = dyyyBtn;
         NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
@@ -2286,19 +2312,6 @@ static char kDYYYBtnAddedKey;
     });
 }
 
-%new
-- (void)dyyyButtonTapped {
-    UIViewController *targetVC = [DYYYSettingsHelper findViewController:self];
-    if (!targetVC) {
-        UIWindow *activeWindow = [DYYYUtils getActiveWindow];
-        targetVC = activeWindow.rootViewController ?: [DYYYUtils topView];
-        while (targetVC.presentedViewController) {
-            targetVC = targetVC.presentedViewController;
-        }
-    }
-    BOOL hasAgreed = [DYYYSettingsHelper getUserDefaults:@"DYYYUserAgreementAccepted"];
-    showDYYYSettingsVC(targetVC, hasAgreed);
-}
 %end
 
 @interface AWELeftSideBarTopRightLayoutView : UIView
@@ -2332,12 +2345,15 @@ static char kDYYYBtnAddedKey;
         [dyyyBtn setTitleColor:titleColor forState:UIControlStateNormal];
 
         dyyyBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15];
-        dyyyBtn.frame = CGRectMake(self.bounds.size.width - 60 - 2, 8, 60, 32);
+        UIView *targetSuperView = self.superview.superview.superview ?: self;
+        CGRect frame = self.frame;
+        dyyyBtn.frame = CGRectMake(frame.origin.x + frame.size.width - 60 - 10 - 2, 8, 60, 32);
         dyyyBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
         dyyyBtn.layer.cornerRadius = 8;
         dyyyBtn.clipsToBounds = YES;
-        [dyyyBtn addTarget:self action:@selector(dyyyButtonTapped) forControlEvents:UIControlEventTouchUpInside];
-        [self addSubview:dyyyBtn];
+        if (!kDYYYSidebarTarget) kDYYYSidebarTarget = [DYYYSidebarEntryTarget new];
+        [dyyyBtn addTarget:kDYYYSidebarTarget action:@selector(dyyyButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [targetSuperView addSubview:dyyyBtn];
         // 抖音主题切换时即时刷新文字颜色（无需重启/重进）；token 存关联对象，避免 observer 泄漏
         __weak UIButton *weakBtn = dyyyBtn;
         NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
@@ -2355,19 +2371,6 @@ static char kDYYYBtnAddedKey;
     });
 }
 
-%new
-- (void)dyyyButtonTapped {
-    UIViewController *targetVC = [DYYYSettingsHelper findViewController:self];
-    if (!targetVC) {
-        UIWindow *activeWindow = [DYYYUtils getActiveWindow];
-        targetVC = activeWindow.rootViewController ?: [DYYYUtils topView];
-        while (targetVC.presentedViewController) {
-            targetVC = targetVC.presentedViewController;
-        }
-    }
-    BOOL hasAgreed = [DYYYSettingsHelper getUserDefaults:@"DYYYUserAgreementAccepted"];
-    showDYYYSettingsVC(targetVC, hasAgreed);
-}
 %end
 
 %hook AWELeftSideBarEntranceView
