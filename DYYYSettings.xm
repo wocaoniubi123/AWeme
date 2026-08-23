@@ -3172,7 +3172,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
             @"title" : @"选择呼出手势",
             @"detail" : @"",
             @"cellType" : @26,
-            @"imageName" : @"ic_hand_palm_outlined_20"}
+            @"imageName" : @"ic_handshake_outlined"}
       ];
 
       for (NSDictionary *dict in controlSettings) {
