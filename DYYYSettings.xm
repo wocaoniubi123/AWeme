@@ -3364,6 +3364,19 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       [iconItems addObject:[DYYYSettingsHelper createIconCustomizationItemWithIdentifier:@"DYYYIconShare" title:@"分享的图标" svgIcon:@"ic_share_outlined" saveFile:@"share.png"]];
       [iconItems addObject:[DYYYSettingsHelper createIconCustomizationItemWithIdentifier:@"DYYYIconPlus" title:@"拍摄的图标" svgIcon:@"ic_camera_outlined" saveFile:@"tab_plus.png"]];
 
+      AWESettingItemModel *exportIconItem = [[%c(AWESettingItemModel) alloc] init];
+      exportIconItem.identifier = @"DYYYIconExport";
+      exportIconItem.title = @"一键导出图标";
+      exportIconItem.type = 0;
+      exportIconItem.svgIconImageName = @"ic_share_outlined";
+      exportIconItem.cellType = 26;
+      exportIconItem.colorStyle = 2;
+      exportIconItem.isEnable = YES;
+      exportIconItem.cellTappedBlock = ^{
+        [DYYYSettingsHelper exportCustomIconsToAlbum];
+      };
+      [iconItems addObject:exportIconItem];
+
       NSMutableArray *sections = [NSMutableArray array];
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"首页布局" items:homeLayoutItems]];
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"透明度设置" items:transparencyItems]];

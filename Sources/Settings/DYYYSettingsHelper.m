@@ -1,5 +1,6 @@
 #import "DYYYSettingsHelper.h"
 #import <UIKit/UIKit.h>
+#import <Photos/Photos.h>
 #import <PhotosUI/PhotosUI.h>
 #import <objc/runtime.h>
 #import "DYYYConstants.h"
@@ -560,6 +561,7 @@ static void DYYYSaveIconImageData(NSData *imageData, NSString *targetFilename, A
         if (writeSuccess) {
             item.detail = @"已设置";
             [item refreshCell];
+            [DYYYUtils showToastShort:@"设置成功"];
         } else {
             [DYYYUtils showToast:@"保存图标失败"];
         }
@@ -690,6 +692,37 @@ static void showIconOptionsDialog(NSString *title, UIImage *previewImage, void (
     };
 
     return item;
+}
+
++ (void)exportCustomIconsToAlbum {
+    NSArray *filenames = @[ @"like_before.png", @"like_after.png", @"comment.png", @"unfavorite.png", @"favorite.png", @"share.png", @"tab_plus.png" ];
+    NSString *documentsPath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    NSString *dyyyFolderPath = [documentsPath stringByAppendingPathComponent:@"DYYY"];
+
+    NSMutableArray *images = [NSMutableArray array];
+    for (NSString *filename in filenames) {
+        UIImage *image = [UIImage imageWithContentsOfFile:[dyyyFolderPath stringByAppendingPathComponent:filename]];
+        if (image) {
+            [images addObject:image];
+        }
+    }
+    if (images.count == 0) {
+        [DYYYUtils showToast:@"没有可导出的图标"];
+        return;
+    }
+    [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
+      for (UIImage *image in images) {
+          [PHAssetChangeRequest creationRequestForAssetFromImage:image];
+      }
+    } completionHandler:^(BOOL success, NSError *error) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (success) {
+            [DYYYUtils showToastShort:@"导出成功"];
+        } else {
+            [DYYYUtils showToast:@"导出失败"];
+        }
+      });
+    }];
 }
 
 + (AWESettingSectionModel *)createSectionWithTitle:(NSString *)title items:(NSArray *)items {

@@ -45,6 +45,9 @@
 /** 创建自定义图标设置项 */
 + (AWESettingItemModel *)createIconCustomizationItemWithIdentifier:(NSString *)identifier title:(NSString *)title svgIcon:(NSString *)svgIconName saveFile:(NSString *)saveFilename;
 
+/** 导出自定义图标到相册 */
++ (void)exportCustomIconsToAlbum;
+
 /** 创建设置分区 */
 + (AWESettingSectionModel *)createSectionWithTitle:(NSString *)title items:(NSArray *)items;
 
