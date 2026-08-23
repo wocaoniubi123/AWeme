@@ -5703,7 +5703,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       CGFloat currentSpeedInset = [[NSUserDefaults standardUserDefaults] floatForKey:@"DYYYSpeedButtonEdgeInset"];
       speedEdgeInsetItem.detail = [NSString stringWithFormat:@"%.0f", currentSpeedInset];
       speedEdgeInsetItem.type = 0;
-      speedEdgeInsetItem.svgIconImageName = @"ic_sticktoedge_dyyy_outlined_20";
+      speedEdgeInsetItem.svgIconImageName = @"ic_pensketch_outlined_20";
       speedEdgeInsetItem.cellType = 26;
       speedEdgeInsetItem.colorStyle = 2;
       speedEdgeInsetItem.isEnable = YES;
@@ -5848,7 +5848,7 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       CGFloat currentClearInset = [[NSUserDefaults standardUserDefaults] floatForKey:@"DYYYClearButtonEdgeInset"];
       clearEdgeInsetItem.detail = [NSString stringWithFormat:@"%.0f", currentClearInset];
       clearEdgeInsetItem.type = 0;
-      clearEdgeInsetItem.svgIconImageName = @"ic_sticktoedge_dyyy_outlined_20";
+      clearEdgeInsetItem.svgIconImageName = @"ic_pensketch_outlined_20";
       clearEdgeInsetItem.cellType = 26;
       clearEdgeInsetItem.colorStyle = 2;
       clearEdgeInsetItem.isEnable = YES;
