@@ -2022,9 +2022,9 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                                                                     defaultText:nil
                                                                      placeholder:@"输入发送的消息内容"
                                                                       multiline:YES];
-    __weak typeof(self) weakSelf = self;
+    __weak DYYYMessageListViewController *weakSelf = self;
     inputView.onConfirm = ^(NSString *text) {
-        __strong typeof(weakSelf) strongSelf = weakSelf;
+        __strong DYYYMessageListViewController *strongSelf = weakSelf;
         if (!strongSelf) {
             return;
         }
