@@ -6045,10 +6045,13 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
           createSettingItem:@{
               @"identifier" : @"DYYYAutoMessageFriendsManage",
               @"title" : @"选择快捷分享好友",
-              @"detail" : [NSString stringWithFormat:@"已选 %ld 位", (long)savedAutoMsgCount],
+              @"detail" : [NSString stringWithFormat:@"已选 %ld 人", (long)savedAutoMsgCount],
               @"imageName" : @"ic_personcircleclean_outlined_20",
               @"cellType" : @26
           }];
+      // createSettingItem: 会用 DYYYAutoMessageFriendsManage 键覆盖 detail（该键无存储值），重新覆盖为"已选 X 人"
+      manageFriendsItem.detail = [NSString stringWithFormat:@"已选 %ld 人", (long)savedAutoMsgCount];
+      [manageFriendsItem refreshCell];
       manageFriendsItem.cellTappedBlock = ^{
         [DYYYAutoMessageManager presentFriendPicker];
       };
@@ -6097,10 +6100,13 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
           createSettingItem:@{
               @"identifier" : @"DYYYAutoSparkFriendsManage",
               @"title" : @"选择续火花好友",
-              @"detail" : [NSString stringWithFormat:@"已选 %ld 位", (long)savedSparkCount],
+              @"detail" : [NSString stringWithFormat:@"已选 %ld 人", (long)savedSparkCount],
               @"imageName" : @"ic_personcircleclean_outlined_20",
               @"cellType" : @26
           }];
+      // createSettingItem: 会用 DYYYAutoSparkFriendsManage 键覆盖 detail（该键无存储值），重新覆盖为"已选 X 人"
+      sparkFriendsItem.detail = [NSString stringWithFormat:@"已选 %ld 人", (long)savedSparkCount];
+      [sparkFriendsItem refreshCell];
       sparkFriendsItem.cellTappedBlock = ^{
         [DYYYAutoMessageManager presentSparkFriendPicker];
       };
