@@ -2104,6 +2104,32 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     return cell;
 }
 
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    NSString *current = self.messages[indexPath.row];
+    DYYYCustomInputView *inputView = [[DYYYCustomInputView alloc] initWithTitle:@"编辑消息"
+                                                                    defaultText:current
+                                                                     placeholder:@"修改消息内容"
+                                                                      multiline:YES];
+    __weak DYYYMessageListViewController *weakSelf = self;
+    inputView.onConfirm = ^(NSString *text) {
+        __strong DYYYMessageListViewController *strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (trimmed.length == 0) {
+            [DYYYUtils showToastShort:@"内容不能为空"];
+            return;
+        }
+        strongSelf.messages[indexPath.row] = trimmed;
+        [strongSelf saveMessages];
+        [strongSelf.tableView reloadData];
+        [DYYYUtils showToastShort:@"已修改"];
+    };
+    [inputView show];
+}
+
 - (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
     return YES;
 }
