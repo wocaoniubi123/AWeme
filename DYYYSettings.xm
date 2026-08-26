@@ -6148,6 +6148,9 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
               @"imageName" : @"ic_comment_outlined_20",
               @"cellType" : @26
           }];
+      // createSettingItem: 会用 NSUserDefaults 里 DYYYAutoSparkMessage 键（旧单条消息内容）覆盖 detail，这里重新覆盖为"已存 N 条"
+      sparkMsgItem.detail = [NSString stringWithFormat:@"已存 %ld 条", (long)sparkMsgCount];
+      [sparkMsgItem refreshCell];
       sparkMsgItem.cellTappedBlock = ^{
         // 打开列表前刷新数量显示
         NSArray *list = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkMessageList"];
