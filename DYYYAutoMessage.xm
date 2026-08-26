@@ -1200,8 +1200,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             NSString *text = DYYYAMRandomSparkMessage(uid);
 
             // 该好友今日已发送过则跳过（隔天 0 点后可继续）
-            // 临时：发送测试（silent=NO）去除今日已发送判断，便于反复测试；自动发送（silent=YES）保留
-            if (silent && [DYYYAutoMessageManager hasSentSparkTodayForFriend:uid]) {
+            if ([DYYYAutoMessageManager hasSentSparkTodayForFriend:uid]) {
                 DYYYShareLog(@"[DYYY] 续火花发送：好友 %@(%@) 今日已发送，跳过", f[@"nickname"], uid);
                 [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"今日已发送", @"statusColor" : skippedColor}];
                 continue;
@@ -1251,10 +1250,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 // 记录该好友本次发送的消息（下次发送时排除避免连续重复）
                 DYYYAMRecordSparkMessage(uid, text);
                 // 记录该好友今日已发送（隔天 0 点后可继续）
-                // 临时：发送测试（silent=NO）不记录，便于反复测试；自动发送（silent=YES）保留
-                if (silent) {
-                    [DYYYAutoMessageManager markSparkSentTodayForFriend:uid];
-                }
+                [DYYYAutoMessageManager markSparkSentTodayForFriend:uid];
                 [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"发送成功", @"statusColor" : successColor}];
             } @catch (NSException *e) {
                 [failNames addObject:nickname];
