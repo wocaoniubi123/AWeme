@@ -113,7 +113,7 @@ active_older_run_count() {
          | map(select((.id | tostring) != $current_run_id)
                | select(.run_number < $current_run_number)
                | select(.event == "push" or .event == "workflow_dispatch")
-               | select(.status != "completed"))
+               | select(.status == "in_progress"))
          | length' <<< "$runs_json"
 }
 
