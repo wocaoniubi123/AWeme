@@ -6122,42 +6122,75 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       };
       [sparkItems addObject:sparkTimeSlotItem];
 
-      // 发送消息内容：按钮，点击弹出编辑框弹窗（标题"消息内容"，下方大编辑框，底部关闭/保存）
+      // 发送消息内容：按钮，点击打开消息列表弹窗（多条消息，左滑删除，底部"添加"追加）
       // 开关关闭时由依赖规则置灰禁用
-      NSString *sparkMsgCurrent = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
-      if (![sparkMsgCurrent isKindOfClass:[NSString class]] || sparkMsgCurrent.length == 0) {
-          sparkMsgCurrent = @"续火花";
+      NSArray *sparkMsgList = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkMessageList"];
+      NSInteger sparkMsgCount = 0;
+      if ([sparkMsgList isKindOfClass:[NSArray class]]) {
+          for (id m in sparkMsgList) {
+              if ([m isKindOfClass:[NSString class]] && [m stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0) {
+                  sparkMsgCount++;
+              }
+          }
+      }
+      if (sparkMsgCount == 0) {
+          NSString *old = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
+          if ([old isKindOfClass:[NSString class]] && old.length > 0) {
+              sparkMsgCount = 1;
+          }
       }
       AWESettingItemModel *sparkMsgItem = [DYYYSettingsHelper
           createSettingItem:@{
               @"identifier" : @"DYYYAutoSparkMessage",
               @"title" : @"发送消息内容",
-              @"detail" : (sparkMsgCurrent ?: @""),
+              @"detail" : [NSString stringWithFormat:@"已存 %ld 条", (long)sparkMsgCount],
               @"imageName" : @"ic_comment_outlined_20",
               @"cellType" : @26
           }];
       sparkMsgItem.cellTappedBlock = ^{
-        NSString *current = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
-        if (![current isKindOfClass:[NSString class]] || current.length == 0) {
-            current = @"续火花";
-        }
-        DYYYCustomInputView *inputView = [[DYYYCustomInputView alloc] initWithTitle:@"消息内容"
-                                                                        defaultText:current
-                                                                         placeholder:@"输入发送的消息内容"
-                                                                          multiline:YES];
-        inputView.onConfirm = ^(NSString *text) {
-            NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            if (trimmed.length == 0) {
-                trimmed = @"续火花";
+        // 打开列表前刷新数量显示
+        NSArray *list = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkMessageList"];
+        NSInteger count = 0;
+        if ([list isKindOfClass:[NSArray class]]) {
+            for (id m in list) {
+                if ([m isKindOfClass:[NSString class]] && [m stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0) {
+                    count++;
+                }
             }
-            NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-            [defaults setObject:trimmed forKey:@"DYYYAutoSparkMessage"];
-            [defaults synchronize];
-            sparkMsgItem.detail = trimmed;
+        }
+        if (count == 0) {
+            NSString *old = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
+            if ([old isKindOfClass:[NSString class]] && old.length > 0) {
+                count = 1;
+            }
+        }
+        sparkMsgItem.detail = [NSString stringWithFormat:@"已存 %ld 条", (long)count];
+        [sparkMsgItem refreshCell];
+        // 弹窗关闭后刷新数量（一次性监听）
+        __block id observer = nil;
+        observer = [[NSNotificationCenter defaultCenter] addObserverForName:@"DYYYSparkMessageListChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+            NSArray *latest = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkMessageList"];
+            NSInteger latestCount = 0;
+            if ([latest isKindOfClass:[NSArray class]]) {
+                for (id m in latest) {
+                    if ([m isKindOfClass:[NSString class]] && [m stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length > 0) {
+                        latestCount++;
+                    }
+                }
+            }
+            if (latestCount == 0) {
+                NSString *old = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
+                if ([old isKindOfClass:[NSString class]] && old.length > 0) {
+                    latestCount = 1;
+                }
+            }
+            sparkMsgItem.detail = [NSString stringWithFormat:@"已存 %ld 条", (long)latestCount];
             [sparkMsgItem refreshCell];
-            [DYYYUtils showToastShort:@"已保存"];
-        };
-        [inputView show];
+            if (observer) {
+                [[NSNotificationCenter defaultCenter] removeObserver:observer];
+            }
+        }];
+        [DYYYAutoMessageManager presentMessageListPicker];
       };
       [sparkItems addObject:sparkMsgItem];
 

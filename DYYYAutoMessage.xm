@@ -20,6 +20,7 @@
 
 #import "AwemeHeaders.h"
 #import "DYYYUtils.h"
+#import "DYYYCustomInputView.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
@@ -172,8 +173,36 @@ static NSString *const kDYYYAutoMessageCacheKey = @"DYYYAutoMessageCache";
 static NSString *const kDYYYAutoSparkFriendsKey = @"DYYYAutoSparkFriends";
 // 自动续火花：禁止发送时间段保存键（勾选的时间段内禁止发送续火花私信）
 static NSString *const kDYYYAutoSparkForbiddenTimeSlotsKey = @"DYYYAutoSparkForbiddenTimeSlots";
+// 自动续火花：发送消息列表保存键（多条消息，发送时随机抽取一条）
+static NSString *const kDYYYAutoSparkMessageListKey = @"DYYYAutoSparkMessageList";
+
+// 从续火花消息列表随机抽取一条发送；列表为空时兼容旧单条键 DYYYAutoSparkMessage，再兜底"续火花"
+static NSString *DYYYAMRandomSparkMessage(void) {
+    NSArray *list = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkMessageListKey];
+    if ([list isKindOfClass:[NSArray class]] && list.count > 0) {
+        NSMutableArray<NSString *> *valid = [NSMutableArray array];
+        for (id m in list) {
+            if ([m isKindOfClass:[NSString class]]) {
+                NSString *trimmed = [m stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                if (trimmed.length > 0) {
+                    [valid addObject:trimmed];
+                }
+            }
+        }
+        if (valid.count > 0) {
+            return valid[arc4random_uniform((uint32_t)valid.count)];
+        }
+    }
+    NSString *old = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
+    if ([old isKindOfClass:[NSString class]] && old.length > 0) {
+        return old;
+    }
+    return @"续火花";
+}
 // 数据收录后广播，弹窗刷新列表（异步拉取回来后 UI 实时更新）
 static NSString *const kDYYYAMFriendsUpdatedNotification = @"DYYYAMFriendsUpdatedNotification";
+// 续火花消息列表变化后广播（设置页刷新"已存 N 条"数量显示）
+static NSString *const kDYYYSparkMessageListChangedNotification = @"DYYYSparkMessageListChangedNotification";
 
 // 快捷分享（分享面板一键转发）：前向声明（定义在文件末尾 hook 段）
 static void DYYYShareLog(NSString *format, ...);
@@ -360,6 +389,14 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 @property (nonatomic, strong) NSMutableSet<NSString *> *selectedSlots;   // 当前勾选
 @end
 
+// 续火花发送消息列表弹窗（多条消息，左滑删除，底部"添加"弹出编辑框追加）
+@interface DYYYMessageListViewController : UIViewController <UITableViewDelegate, UITableViewDataSource>
+@property (nonatomic, strong) UIView *cardView;                          // 居中卡片容器
+@property (nonatomic, strong) UITableView *tableView;
+@property (nonatomic, strong) UILabel *countLabel;
+@property (nonatomic, strong) NSMutableArray<NSString *> *messages;      // 消息列表
+@end
+
 #pragma mark - 管理器
 
 @interface DYYYAutoMessageManager : NSObject
@@ -374,6 +411,7 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 + (void)presentFriendPickerForKey:(NSString *)key title:(NSString *)title;
 + (void)presentSparkFriendPicker;
 + (void)presentTimeSlotPicker;
++ (void)presentMessageListPicker;
 + (BOOL)isInForbiddenTimeSlot;
 + (BOOL)hasSentSparkTodayForFriend:(NSString *)uid;
 + (void)markSparkSentTodayForFriend:(NSString *)uid;
@@ -815,6 +853,21 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     [top presentViewController:picker animated:YES completion:nil];
 }
 
+/// 自动续火花：打开发送消息列表弹窗（多条消息，左滑删除，底部"添加"追加）。
++ (void)presentMessageListPicker {
+    UIViewController *top = topView();
+    if (!top) {
+        return;
+    }
+    DYYYMessageListViewController *picker = [[DYYYMessageListViewController alloc] init];
+    if (@available(iOS 13.0, *)) {
+        picker.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    } else {
+        picker.modalPresentationStyle = UIModalPresentationFullScreen;
+    }
+    [top presentViewController:picker animated:YES completion:nil];
+}
+
 /// 判断当前时刻是否落在已勾选的禁止发送时间段内（每个时间段覆盖 1 个整点小时）。
 + (BOOL)isInForbiddenTimeSlot {
     NSArray *slots = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkForbiddenTimeSlotsKey];
@@ -1048,10 +1101,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             return;
         }
 
-        NSString *text = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
-        if (![text isKindOfClass:[NSString class]] || text.length == 0) {
-            text = @"续火花";
-        }
+        NSString *text = DYYYAMRandomSparkMessage();
 
         // 自己 uid：会话 ID 需要（0:1:<对方>:<自己>），自动获取（IESIMUserService/AWEUserService/UserDefaults 多级 fallback）
         NSString *selfUid = DYYYAMSelfUid();
@@ -1787,6 +1837,253 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
     cell.accessoryType = [self.selectedSlots containsObject:slot] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     [self updateCountLabel];
+}
+
+@end
+
+@implementation DYYYMessageListViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor clearColor];
+
+    BOOL isDarkMode = [DYYYUtils isDarkMode];
+    UIColor *primaryText = isDarkMode ? [UIColor colorWithRed:230.0 / 255.0 green:230.0 / 255.0 blue:235.0 / 255.0 alpha:1.0]
+                                      : [UIColor colorWithRed:45.0 / 255.0 green:47.0 / 255.0 blue:56.0 / 255.0 alpha:1.0];
+    UIColor *secondaryText = isDarkMode ? [UIColor colorWithRed:160.0 / 255.0 green:160.0 / 255.0 blue:165.0 / 255.0 alpha:1.0]
+                                        : [UIColor colorWithRed:124.0 / 255.0 green:124.0 / 255.0 blue:130.0 / 255.0 alpha:1.0];
+    UIColor *cardBg = [DYYYUtils douyinPanelBackgroundColor];
+    UIColor *sepColor = [DYYYUtils douyinSeparatorColor];
+
+    // 消息列表：优先读列表键；为空时迁移旧单条键 DYYYAutoSparkMessage
+    self.messages = [NSMutableArray array];
+    NSArray *saved = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkMessageListKey];
+    if ([saved isKindOfClass:[NSArray class]]) {
+        for (id m in saved) {
+            if ([m isKindOfClass:[NSString class]]) {
+                [self.messages addObject:m];
+            }
+        }
+    }
+    if (self.messages.count == 0) {
+        NSString *old = [[NSUserDefaults standardUserDefaults] stringForKey:@"DYYYAutoSparkMessage"];
+        if ([old isKindOfClass:[NSString class]] && old.length > 0) {
+            [self.messages addObject:old];
+        }
+    }
+
+    // 半透明遮罩（点击空白处关闭）
+    UIView *backdrop = [[UIView alloc] init];
+    backdrop.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5];
+    backdrop.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:backdrop];
+    [backdrop addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onClose)]];
+
+    // 居中卡片
+    UIView *card = [[UIView alloc] init];
+    card.backgroundColor = cardBg;
+    card.layer.cornerRadius = 16;
+    card.clipsToBounds = YES;
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:card];
+    self.cardView = card;
+
+    // 标题（长文本，多行居中）
+    UILabel *titleLabel = [[UILabel alloc] init];
+    titleLabel.text = @"随机抽取以下消息发送，只有一个就发送那一个";
+    titleLabel.font = [UIFont boldSystemFontOfSize:16];
+    titleLabel.textAlignment = NSTextAlignmentCenter;
+    titleLabel.numberOfLines = 0;
+    titleLabel.textColor = primaryText;
+    titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:titleLabel];
+
+    // 计数标签
+    self.countLabel = [[UILabel alloc] init];
+    self.countLabel.textColor = secondaryText;
+    self.countLabel.font = [UIFont systemFontOfSize:13];
+    [self updateCountLabel];
+    self.countLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:self.countLabel];
+
+    // 表格（左滑删除）
+    self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
+    self.tableView.delegate = self;
+    self.tableView.dataSource = self;
+    self.tableView.tableFooterView = [[UIView alloc] init];
+    self.tableView.rowHeight = 44;
+    self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.tableView.backgroundColor = cardBg;
+    [card addSubview:self.tableView];
+
+    // 底部按钮行（关闭 / 添加）
+    UIView *buttonRow = [[UIView alloc] init];
+    buttonRow.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:buttonRow];
+
+    UIView *sep = [[UIView alloc] init];
+    sep.backgroundColor = sepColor;
+    sep.translatesAutoresizingMaskIntoConstraints = NO;
+    [buttonRow addSubview:sep];
+
+    UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [closeBtn setTitle:@"关闭" forState:UIControlStateNormal];
+    [closeBtn setTitleColor:secondaryText forState:UIControlStateNormal];
+    [closeBtn.titleLabel setFont:[UIFont systemFontOfSize:17]];
+    [closeBtn addTarget:self action:@selector(onClose) forControlEvents:UIControlEventTouchUpInside];
+    closeBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [buttonRow addSubview:closeBtn];
+
+    UIButton *addBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [addBtn setTitle:@"添加" forState:UIControlStateNormal];
+    [addBtn setTitleColor:primaryText forState:UIControlStateNormal];
+    [addBtn.titleLabel setFont:[UIFont boldSystemFontOfSize:17]];
+    [addBtn addTarget:self action:@selector(onAdd) forControlEvents:UIControlEventTouchUpInside];
+    addBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [buttonRow addSubview:addBtn];
+
+    // 入场动画初始态
+    card.alpha = 0;
+    card.transform = CGAffineTransformMakeScale(0.92, 0.92);
+
+    // 布局
+    CGFloat screenW = CGRectGetWidth([UIScreen mainScreen].bounds);
+    CGFloat maxW = MIN(340, screenW - 40);
+    NSMutableArray *c = [NSMutableArray array];
+    [c addObjectsFromArray:@[
+        [backdrop.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [backdrop.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [backdrop.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [backdrop.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+
+        [card.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [card.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [card.widthAnchor constraintEqualToConstant:maxW],
+        [card.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:0.8],
+
+        [titleLabel.topAnchor constraintEqualToAnchor:card.topAnchor constant:16],
+        [titleLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [titleLabel.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+
+        [self.countLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [self.countLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:10],
+
+        [self.tableView.topAnchor constraintEqualToAnchor:self.countLabel.bottomAnchor constant:8],
+        [self.tableView.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [self.tableView.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [self.tableView.bottomAnchor constraintEqualToAnchor:buttonRow.topAnchor],
+
+        [buttonRow.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [buttonRow.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [buttonRow.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
+        [buttonRow.heightAnchor constraintEqualToConstant:52],
+
+        [sep.topAnchor constraintEqualToAnchor:buttonRow.topAnchor],
+        [sep.leadingAnchor constraintEqualToAnchor:buttonRow.leadingAnchor],
+        [sep.trailingAnchor constraintEqualToAnchor:buttonRow.trailingAnchor],
+        [sep.heightAnchor constraintEqualToConstant:0.5],
+
+        [closeBtn.leadingAnchor constraintEqualToAnchor:buttonRow.leadingAnchor constant:16],
+        [closeBtn.centerYAnchor constraintEqualToAnchor:buttonRow.centerYAnchor],
+        [addBtn.trailingAnchor constraintEqualToAnchor:buttonRow.trailingAnchor constant:-16],
+        [addBtn.centerYAnchor constraintEqualToAnchor:buttonRow.centerYAnchor],
+    ]];
+    NSLayoutConstraint *hEq = [card.heightAnchor constraintEqualToConstant:520];
+    hEq.priority = 999;
+    [c addObject:hEq];
+    [NSLayoutConstraint activateConstraints:c];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [UIView animateWithDuration:0.2 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        self.cardView.alpha = 1;
+        self.cardView.transform = CGAffineTransformIdentity;
+    } completion:nil];
+}
+
+- (void)updateCountLabel {
+    self.countLabel.text = [NSString stringWithFormat:@"共 %lu 条", (unsigned long)self.messages.count];
+}
+
+- (void)saveMessages {
+    [[NSUserDefaults standardUserDefaults] setObject:self.messages forKey:kDYYYAutoSparkMessageListKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+#pragma mark - 操作
+
+- (void)onAdd {
+    DYYYCustomInputView *inputView = [[DYYYCustomInputView alloc] initWithTitle:@"消息内容"
+                                                                    defaultText:nil
+                                                                     placeholder:@"输入发送的消息内容"
+                                                                      multiline:YES];
+    __weak typeof(self) weakSelf = self;
+    inputView.onConfirm = ^(NSString *text) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (trimmed.length == 0) {
+            [DYYYUtils showToastShort:@"内容不能为空"];
+            return;
+        }
+        [strongSelf.messages addObject:trimmed];
+        [strongSelf saveMessages];
+        [strongSelf.tableView reloadData];
+        [strongSelf updateCountLabel];
+        [DYYYUtils showToastShort:@"已添加"];
+    };
+    [inputView show];
+}
+
+- (void)onClose {
+    [self dismissViewControllerAnimated:YES completion:^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:kDYYYSparkMessageListChangedNotification object:nil];
+    }];
+}
+
+#pragma mark - UITableView
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+    return 1;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return self.messages.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    static NSString *cid = @"DYYYMessageListCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cid];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:cid];
+    }
+    BOOL isDarkMode = [DYYYUtils isDarkMode];
+    cell.textLabel.textColor = isDarkMode ? [UIColor colorWithRed:230.0 / 255.0 green:230.0 / 255.0 blue:235.0 / 255.0 alpha:1.0]
+                                          : [UIColor colorWithRed:45.0 / 255.0 green:47.0 / 255.0 blue:56.0 / 255.0 alpha:1.0];
+    cell.textLabel.text = self.messages[indexPath.row];
+    cell.textLabel.font = [UIFont systemFontOfSize:16];
+    return cell;
+}
+
+- (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
+    return YES;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)indexPath {
+    return @"删除";
+}
+
+- (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)editingStyle forRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (editingStyle == UITableViewCellEditingStyleDelete) {
+        [self.messages removeObjectAtIndex:indexPath.row];
+        [self saveMessages];
+        [tableView deleteRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationAutomatic];
+        [self updateCountLabel];
+        [DYYYUtils showToastShort:@"已删除"];
+    }
 }
 
 @end
