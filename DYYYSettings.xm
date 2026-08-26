@@ -36,6 +36,7 @@ static void showIconOptionsDialog(NSString *title, UIImage *previewImage, NSStri
 + (void)presentFriendPicker;
 + (void)presentSparkFriendPicker;
 + (void)presentTimeSlotPicker;
++ (void)presentMessageListPicker;
 + (void)dyyySendSparkTest;
 @end
 
