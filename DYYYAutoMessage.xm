@@ -1894,7 +1894,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
     // 标题（长文本，多行居中）
     UILabel *titleLabel = [[UILabel alloc] init];
-    titleLabel.text = @"随机抽取以下消息发送";
+    titleLabel.text = @"消息列表：随机抽取以下消息发送";
     titleLabel.font = [UIFont boldSystemFontOfSize:16];
     titleLabel.textAlignment = NSTextAlignmentCenter;
     titleLabel.numberOfLines = 0;
