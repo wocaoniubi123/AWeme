@@ -175,9 +175,12 @@ static NSString *const kDYYYAutoSparkFriendsKey = @"DYYYAutoSparkFriends";
 static NSString *const kDYYYAutoSparkForbiddenTimeSlotsKey = @"DYYYAutoSparkForbiddenTimeSlots";
 // 自动续火花：发送消息列表保存键（多条消息，发送时随机抽取一条）
 static NSString *const kDYYYAutoSparkMessageListKey = @"DYYYAutoSparkMessageList";
+// 自动续火花：每个好友上一条发送的消息（uid -> 消息内容），发送时排除避免连续重复
+static NSString *const kDYYYAutoSparkLastMessageByUidKey = @"DYYYAutoSparkLastMessageByUid";
 
-// 从续火花消息列表随机抽取一条发送；列表为空时兼容旧单条键 DYYYAutoSparkMessage，再兜底"续火花"
-static NSString *DYYYAMRandomSparkMessage(void) {
+// 从续火花消息列表随机抽取一条发送；排除该好友上一条避免连续重复（列表只有 1 条时无法排除，直接发那一条）；
+// 列表为空时兼容旧单条键 DYYYAutoSparkMessage，再兜底"续火花"
+static NSString *DYYYAMRandomSparkMessage(NSString *uid) {
     NSArray *list = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkMessageListKey];
     if ([list isKindOfClass:[NSArray class]] && list.count > 0) {
         NSMutableArray<NSString *> *valid = [NSMutableArray array];
@@ -190,6 +193,24 @@ static NSString *DYYYAMRandomSparkMessage(void) {
             }
         }
         if (valid.count > 0) {
+            NSString *last = nil;
+            if (uid.length > 0 && valid.count > 1) {
+                NSDictionary *lastMap = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkLastMessageByUidKey];
+                if ([lastMap isKindOfClass:[NSDictionary class]]) {
+                    last = lastMap[uid];
+                }
+            }
+            if (last.length > 0 && valid.count > 1) {
+                NSMutableArray<NSString *> *candidates = [NSMutableArray array];
+                for (NSString *m in valid) {
+                    if (![m isEqualToString:last]) {
+                        [candidates addObject:m];
+                    }
+                }
+                if (candidates.count > 0) {
+                    return candidates[arc4random_uniform((uint32_t)candidates.count)];
+                }
+            }
             return valid[arc4random_uniform((uint32_t)valid.count)];
         }
     }
@@ -198,6 +219,18 @@ static NSString *DYYYAMRandomSparkMessage(void) {
         return old;
     }
     return @"续火花";
+}
+
+// 记录该好友本次发送的消息（下次发送时排除）
+static void DYYYAMRecordSparkMessage(NSString *uid, NSString *text) {
+    if (uid.length == 0 || text.length == 0) return;
+    NSMutableDictionary *lastMap = [[[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkLastMessageByUidKey] mutableCopy];
+    if (![lastMap isKindOfClass:[NSMutableDictionary class]]) {
+        lastMap = [NSMutableDictionary dictionary];
+    }
+    lastMap[uid] = text;
+    [[NSUserDefaults standardUserDefaults] setObject:lastMap forKey:kDYYYAutoSparkLastMessageByUidKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
 }
 // 数据收录后广播，弹窗刷新列表（异步拉取回来后 UI 实时更新）
 static NSString *const kDYYYAMFriendsUpdatedNotification = @"DYYYAMFriendsUpdatedNotification";
@@ -1101,8 +1134,6 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             return;
         }
 
-        NSString *text = DYYYAMRandomSparkMessage();
-
         // 自己 uid：会话 ID 需要（0:1:<对方>:<自己>），自动获取（IESIMUserService/AWEUserService/UserDefaults 多级 fallback）
         NSString *selfUid = DYYYAMSelfUid();
         if (selfUid.length == 0) {
@@ -1165,6 +1196,9 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
             NSString *nickname = ([f[@"nickname"] isKindOfClass:[NSString class]] && [f[@"nickname"] length] > 0) ? f[@"nickname"] : uid;
 
+            // 每个好友独立随机抽取，排除该好友上一条避免连续重复
+            NSString *text = DYYYAMRandomSparkMessage(uid);
+
             // 该好友今日已发送过则跳过（隔天 0 点后可继续）
             // 临时：发送测试（silent=NO）去除今日已发送判断，便于反复测试；自动发送（silent=YES）保留
             if (silent && [DYYYAutoMessageManager hasSentSparkTodayForFriend:uid]) {
@@ -1214,6 +1248,8 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 [sender performSelector:NSSelectorFromString(@"sendMessage:") withObject:model];
 #pragma clang diagnostic pop
                 sentCount++;
+                // 记录该好友本次发送的消息（下次发送时排除避免连续重复）
+                DYYYAMRecordSparkMessage(uid, text);
                 // 记录该好友今日已发送（隔天 0 点后可继续）
                 // 临时：发送测试（silent=NO）不记录，便于反复测试；自动发送（silent=YES）保留
                 if (silent) {
