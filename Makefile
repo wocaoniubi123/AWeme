@@ -46,6 +46,7 @@ DYYY_FILES = DYYY.xm \
 	DYYYABTestHook.xm \
 	DYYYLongPressPanel.xm \
 	DYYYAutoMessage.xm \
+	Sources/Features/DYYYCloseFriendHooks.xm \
 	Sources/Features/DYYYFloatSpeedButton.m \
 	Sources/Settings/DYYYSettingsHelper.m \
 	Sources/Settings/DYYYPickerDelegates.m \

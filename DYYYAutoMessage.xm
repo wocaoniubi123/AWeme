@@ -177,6 +177,8 @@ static NSString *const kDYYYAutoSparkForbiddenTimeSlotsKey = @"DYYYAutoSparkForb
 static NSString *const kDYYYAutoSparkMessageListKey = @"DYYYAutoSparkMessageList";
 // 自动续火花：每个好友上一条发送的消息（uid -> 消息内容），发送时排除避免连续重复
 static NSString *const kDYYYAutoSparkLastMessageByUidKey = @"DYYYAutoSparkLastMessageByUid";
+// 抖音密友：已选隐藏好友保存键（与续火花复用同一好友池与选择器样式，数据独立）
+static NSString *const kDYYYCloseFriendListKey = @"DYYYCloseFriendList";
 
 // 从续火花消息列表随机抽取一条发送；排除该好友上一条避免连续重复（列表只有 1 条时无法排除，直接发那一条）；
 // 列表为空时兼容旧单条键 DYYYAutoSparkMessage，再兜底"续火花"
@@ -869,6 +871,11 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 /// 自动续火花：打开续火花专属的好友选择弹窗（保存键 kDYYYAutoSparkFriendsKey）。
 + (void)presentSparkFriendPicker {
     [self presentFriendPickerForKey:kDYYYAutoSparkFriendsKey title:@"选择续火花好友"];
+}
+
+/// 抖音密友：打开隐藏好友选择弹窗（复用续火花好友池与选择器样式，保存键 kDYYYCloseFriendListKey）。
++ (void)presentCloseFriendPicker {
+    [self presentFriendPickerForKey:kDYYYCloseFriendListKey title:@"选择隐藏好友"];
 }
 
 /// 自动续火花：打开禁止发送时间段选择弹窗（24 个整点时间段，可多选勾选）。

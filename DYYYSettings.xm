@@ -35,6 +35,7 @@ static void showIconOptionsDialog(NSString *title, UIImage *previewImage, NSStri
 @interface DYYYAutoMessageManager : NSObject
 + (void)presentFriendPicker;
 + (void)presentSparkFriendPicker;
++ (void)presentCloseFriendPicker;
 + (void)presentTimeSlotPicker;
 + (void)presentMessageListPicker;
 + (void)dyyySendSparkTest;
@@ -4470,6 +4471,72 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       [rootVC.navigationController pushViewController:(UIViewController *)subVC animated:YES];
     };
     [mainItems addObject:removeSettingItem];
+
+    // 创建抖音密友分类项
+    AWESettingItemModel *closeFriendItem = [[%c(AWESettingItemModel) alloc] init];
+    closeFriendItem.identifier = @"DYYYCloseFriendSettings";
+    closeFriendItem.title = @"抖音密友";
+    closeFriendItem.detail = @"";
+    closeFriendItem.type = 0;
+    closeFriendItem.svgIconImageName = @"ic_userban_outlined_20";
+    closeFriendItem.cellType = 26;
+    closeFriendItem.colorStyle = 2;
+    closeFriendItem.isEnable = YES;
+    closeFriendItem.cellTappedBlock = ^{
+      // 总开关
+      NSMutableArray<AWESettingItemModel *> *mainItems = [NSMutableArray array];
+      AWESettingItemModel *masterItem = [DYYYSettingsHelper createSettingItem:@{
+          @"identifier" : @"DYYYCloseFriendHideEnabled",
+          @"title" : @"密友一键隐藏",
+          @"subTitle" : @"打开后统一隐藏好友推荐、消息入口、关注/粉丝/朋友列表",
+          @"detail" : @"",
+          @"cellType" : @37,
+          @"imageName" : @"ic_userban_outlined_16"
+      }];
+      [mainItems addObject:masterItem];
+
+      // 选择隐藏好友（复用续火花好友池与选择器样式）
+      NSMutableArray<AWESettingItemModel *> *listItems = [NSMutableArray array];
+      AWESettingItemModel *pickerItem = [DYYYSettingsHelper createSettingItem:@{
+          @"identifier" : @"DYYYCloseFriendList",
+          @"title" : @"选择隐藏好友",
+          @"detail" : @"",
+          @"cellType" : @26,
+          @"imageName" : @"ic_userban_outlined_16"
+      }];
+      pickerItem.cellTappedBlock = ^{
+          [DYYYAutoMessageManager presentCloseFriendPicker];
+      };
+      [listItems addObject:pickerItem];
+
+      // 说明
+      NSMutableArray<AWESettingItemModel *> *aboutItems = [NSMutableArray array];
+      AWESettingItemModel *aboutItem = [DYYYSettingsHelper createSettingItem:@{
+          @"identifier" : @"DYYYCloseFriendAbout",
+          @"title" : @"说明",
+          @"subTitle" : @"一键隐藏开关打开后，隐藏以下内容：\n· 推荐流/搜索中的好友推荐卡片与标签\n· 私信 Tab 推送横幅与侧边栏\n· 个人主页互关/关注/粉丝/朋友列表",
+          @"detail" : @"",
+          @"cellType" : @0,
+          @"imageName" : @"ic_info_outlined_16"
+      }];
+      aboutItem.isEnable = NO;
+      [aboutItems addObject:aboutItem];
+
+      NSMutableArray *sections = [NSMutableArray array];
+      [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"功能开关" items:mainItems]];
+      [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"黑名单" items:listItems]];
+      [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"关于" items:aboutItems]];
+
+      DYYYRegisterSearchSections(@"抖音密友", sections);
+      if (DYYYBuildingSettingsSearchIndex) {
+          return;
+      }
+
+      AWESettingBaseViewController *subVC = [DYYYSettingsHelper createSubSettingsViewController:@"抖音密友" sections:sections];
+      DYYYAttachSubSettingsSearchHeader(subVC, @"抖音密友", sections);
+      [rootVC.navigationController pushViewController:(UIViewController *)subVC animated:YES];
+    };
+    [mainItems addObject:closeFriendItem];
 
     // 创建增强设置分类项
     AWESettingItemModel *enhanceSettingItem = [[%c(AWESettingItemModel) alloc] init];

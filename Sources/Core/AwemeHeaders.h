@@ -1052,6 +1052,47 @@ typedef NS_ENUM(NSUInteger, DYEdgeMode) {
 @property(nonatomic) BOOL hidden;
 @end
 
+// 好友推荐标签（推荐流/搜索中的好友推荐标签）
+@interface AFDFriendRecommendTagView : UIView
+@property(nonatomic, weak) UIView *superview;
+@end
+
+// 推荐给好友入口标签
+@interface AFDRecommendToFriendEntranceLabel : UIView
+@property(nonatomic, weak) UIView *superview;
+@end
+
+// 关注用户视图（横滑变体）
+@interface BDPFollowUserView_HG : UIView
+@property(nonatomic, weak) UIView *superview;
+@end
+
+// 关注用户视图
+@interface BDPFollowUserView : UIView
+@property(nonatomic, weak) UIView *superview;
+@end
+
+// 关注用户卡片
+@interface BDPFollowUserCard : UIView
+@property(nonatomic, weak) UIView *superview;
+@end
+
+// 个人主页 Tab 辅助器（用于移除关注/粉丝/朋友 Tab）
+@interface AWEUserProfileTabHelper : NSObject
++ (instancetype)sharedInstance;
+- (NSArray *)tabModels;
+- (void)tabRemoveWithTabType:(NSInteger)tabType
+                 segmentView:(UIView *)segmentView
+                    animated:(BOOL)animated
+      notifyOtherContainers:(BOOL)notify
+                   completed:(void (^)(BOOL success))completed;
+@end
+
+// 个人主页 Tab 模型
+@interface AWEUserProfileTabModel : NSObject
+@property(nonatomic, assign) NSInteger profileTabType;
+@end
+
 @interface AWENewLiveSkylightViewController : UIViewController
 - (void)showSkylight:(BOOL)arg0 animated:(BOOL)arg1 actionMethod:(unsigned long long)arg2;
 - (void)updateIsSkylightShowing:(BOOL)arg0;
