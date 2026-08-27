@@ -118,58 +118,9 @@
 %end // HFHideFriendListGroup
 
 // ============================================================
-// %group 4：按抖音号黑名单隐藏
-// 思路：cell 即将显示时反射查找 AWEUserModel，对比黑名单命中则隐藏；
-// 同时监听黑名单变更通知，触发已加载列表 reloadData。
-// ============================================================
-%group HFBlacklistGroup
-
-%hook UICollectionView
-
-- (void)collectionView:(UICollectionView *)collectionView
-       willDisplayCell:(UICollectionViewCell *)cell
-    forItemAtIndexPath:(NSIndexPath *)indexPath {
-    %orig;
-    if (!HFGetBool(HF_KEY_BLACKLIST_ENABLED)) {
-        return;
-    }
-    NSArray *ids = [HFBlacklist blockedIDs];
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [HFBlacklist markMutualFollowCell:cell userObj:nil];
-        if (ids.count == 0) {
-            return;
-        }
-        [HFBlacklist matchAndHideCellIfBlocked:cell];
-    });
-}
-
-%end
-
-%hook UITableView
-
-- (void)tableView:(UITableView *)tableView
-  willDisplayCell:(UITableViewCell *)cell
-forRowAtIndexPath:(NSIndexPath *)indexPath {
-    %orig;
-    if (!HFGetBool(HF_KEY_BLACKLIST_ENABLED)) {
-        return;
-    }
-    NSArray *ids = [HFBlacklist blockedIDs];
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [HFBlacklist markMutualFollowCell:cell userObj:nil];
-        if (ids.count == 0) {
-            return;
-        }
-        [HFBlacklist matchAndHideCellIfBlocked:cell];
-    });
-}
-
-%end
-
-%end // HFBlacklistGroup
-
-// ============================================================
-// %group 5：隐藏「关注用户卡片」（BDP 系列）
+// %group 4：隐藏「关注用户卡片」（BDP 系列）
+// 注：按抖音号黑名单隐藏由 HFBlacklist 内部以 delegate hook 实现
+//（willDisplayCell 是 delegate 方法，hook 类本身拦不到），此处不再重复。
 // ============================================================
 %group HFHideBDPFollowGroup
 
@@ -246,6 +197,5 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
     %init(HFHideFriendRecommendGroup);
     %init(HFHideMessageEntryGroup);
     %init(HFHideFriendListGroup);
-    %init(HFBlacklistGroup);
     %init(HFHideBDPFollowGroup);
 }
