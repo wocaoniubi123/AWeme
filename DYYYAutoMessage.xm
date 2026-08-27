@@ -1924,15 +1924,33 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     [self.view addSubview:card];
     self.cardView = card;
 
-    // 标题（长文本，多行居中）
+    // 标题区（浅色背景 + 底部分隔线，与列表明显区分）
+    UIView *headerView = [[UIView alloc] init];
+    headerView.backgroundColor = isDarkMode ? [UIColor colorWithWhite:1 alpha:0.06]
+                                            : [UIColor colorWithWhite:0 alpha:0.04];
+    headerView.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:headerView];
+
     UILabel *titleLabel = [[UILabel alloc] init];
-    titleLabel.text = @"消息列表：随机抽取以下消息发送";
-    titleLabel.font = [UIFont boldSystemFontOfSize:16];
+    titleLabel.text = @"消息列表";
+    titleLabel.font = [UIFont boldSystemFontOfSize:17];
     titleLabel.textAlignment = NSTextAlignmentCenter;
-    titleLabel.numberOfLines = 0;
     titleLabel.textColor = primaryText;
     titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    [card addSubview:titleLabel];
+    [headerView addSubview:titleLabel];
+
+    UILabel *subLabel = [[UILabel alloc] init];
+    subLabel.text = @"随机抽取以下消息发送 · 点击可编辑";
+    subLabel.font = [UIFont systemFontOfSize:12];
+    subLabel.textAlignment = NSTextAlignmentCenter;
+    subLabel.textColor = secondaryText;
+    subLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [headerView addSubview:subLabel];
+
+    UIView *headerSep = [[UIView alloc] init];
+    headerSep.backgroundColor = sepColor;
+    headerSep.translatesAutoresizingMaskIntoConstraints = NO;
+    [headerView addSubview:headerSep];
 
     // 计数标签
     self.countLabel = [[UILabel alloc] init];
@@ -1942,12 +1960,14 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     self.countLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [card addSubview:self.countLabel];
 
-    // 表格（左滑删除）
+    // 表格（左滑删除，点击编辑）
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     self.tableView.delegate = self;
     self.tableView.dataSource = self;
     self.tableView.tableFooterView = [[UIView alloc] init];
-    self.tableView.rowHeight = 44;
+    self.tableView.rowHeight = 48;
+    self.tableView.separatorColor = sepColor;
+    self.tableView.separatorInset = UIEdgeInsetsMake(0, 16, 0, 16);
     self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
     self.tableView.backgroundColor = cardBg;
     [card addSubview:self.tableView];
@@ -1997,12 +2017,24 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         [card.widthAnchor constraintEqualToConstant:maxW],
         [card.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:0.8],
 
-        [titleLabel.topAnchor constraintEqualToAnchor:card.topAnchor constant:16],
-        [titleLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
-        [titleLabel.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [headerView.topAnchor constraintEqualToAnchor:card.topAnchor],
+        [headerView.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [headerView.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [headerView.heightAnchor constraintEqualToConstant:66],
+
+        [titleLabel.centerXAnchor constraintEqualToAnchor:headerView.centerXAnchor],
+        [titleLabel.topAnchor constraintEqualToAnchor:headerView.topAnchor constant:12],
+
+        [subLabel.centerXAnchor constraintEqualToAnchor:headerView.centerXAnchor],
+        [subLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:4],
+
+        [headerSep.leadingAnchor constraintEqualToAnchor:headerView.leadingAnchor],
+        [headerSep.trailingAnchor constraintEqualToAnchor:headerView.trailingAnchor],
+        [headerSep.bottomAnchor constraintEqualToAnchor:headerView.bottomAnchor],
+        [headerSep.heightAnchor constraintEqualToConstant:0.5],
 
         [self.countLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
-        [self.countLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:10],
+        [self.countLabel.topAnchor constraintEqualToAnchor:headerView.bottomAnchor constant:10],
 
         [self.tableView.topAnchor constraintEqualToAnchor:self.countLabel.bottomAnchor constant:8],
         [self.tableView.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
@@ -2101,6 +2133,10 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                                           : [UIColor colorWithRed:45.0 / 255.0 green:47.0 / 255.0 blue:56.0 / 255.0 alpha:1.0];
     cell.textLabel.text = self.messages[indexPath.row];
     cell.textLabel.font = [UIFont systemFontOfSize:16];
+    cell.textLabel.numberOfLines = 1;
+    cell.textLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    cell.backgroundColor = [UIColor clearColor];
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
 }
 
