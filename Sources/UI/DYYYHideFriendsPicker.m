@@ -2,7 +2,7 @@
 //  DYYYHideFriendsPicker.m
 //  DYYY - 抖音密友黑名单好友选择器
 //
-//  数据源：HFBlacklist mutualFollowUsers（互关好友注册表）
+//  数据源：DYYYAutoMessageManager mutualFriends（续火花好友池，与「选择续火花好友」一致）
 //  交互：点击行加入/移出黑名单，实时刷新；样式与 DYYY 好友选择弹窗一致。
 //
 
@@ -10,6 +10,14 @@
 #import "HFBlacklist.h"
 #import "HFConstants.h"
 #import "DYYYUtils.h"
+
+// 续火花好友池（实现见 DYYYAutoMessage.xm）：列表获取方式与「选择续火花好友」一致
+@interface DYYYAutoMessageManager : NSObject
++ (NSArray<NSDictionary *> *)mutualFriends;
++ (void)autoFetchFriendsWithCompletion:(void (^)(NSInteger added))completion;
+@end
+
+static NSString *const kDYYYAMFriendsUpdatedNotification = @"DYYYAMFriendsUpdatedNotification";
 
 @interface DYYYHideFriendsPickerController : UIViewController <UITableViewDelegate, UITableViewDataSource>
 @property(nonatomic, strong) NSArray *friends;
@@ -51,7 +59,7 @@
     UIColor *cardBg = [DYYYUtils douyinPanelBackgroundColor];
     UIColor *sepColor = [DYYYUtils douyinSeparatorColor];
 
-    self.friends = [HFBlacklist mutualFollowUsers];
+    self.friends = [DYYYAutoMessageManager mutualFriends];
 
     // 半透明遮罩（点击空白处关闭）
     UIView *backdrop = [[UIView alloc] init];
@@ -103,7 +111,7 @@
     self.emptyLabel.textAlignment = NSTextAlignmentCenter;
     self.emptyLabel.textColor = secondaryText;
     self.emptyLabel.font = [UIFont systemFontOfSize:14];
-    self.emptyLabel.text = @"暂无互关好友可添加\n在抖音「朋友-互关」列表停留后重试。";
+    self.emptyLabel.text = @"正在自动获取互关好友…\n若列表为空，请稍候片刻，或在抖音「朋友」列表停留后重试。";
     self.emptyLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [card addSubview:self.emptyLabel];
 
@@ -194,22 +202,43 @@
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // 打开时立即安装 hook + 扫描标记互关好友（兜底），稍后刷新列表
-    [HFBlacklist setupUserRegistry];
-    [HFBlacklist scanAndHideVisibleCells];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        if (self.isViewLoaded && self.view.window) {
-            self.friends = [HFBlacklist mutualFollowUsers];
-            [self.tableView reloadData];
-            [self refreshEmptyState];
-            [self updateCountLabel];
-        }
-    });
+    // 数据异步收录后（主动拉取/被动捕获）自动刷新列表
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(onFriendsUpdated:)
+                                                 name:kDYYYAMFriendsUpdatedNotification
+                                               object:nil];
+    [self reloadFriends];
+    // 打开弹窗即自动拉取互关好友（与「选择续火花好友」同一好友池）
+    [DYYYAutoMessageManager autoFetchFriendsWithCompletion:^(NSInteger added) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self.isViewLoaded && self.view.window) {
+                [self reloadFriends];
+            }
+        });
+    }];
     [UIView animateWithDuration:0.2 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
         self.cardView.alpha = 1;
         self.cardView.transform = CGAffineTransformIdentity;
     } completion:nil];
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:kDYYYAMFriendsUpdatedNotification object:nil];
+    [super viewWillDisappear:animated];
+}
+
+// 收到「数据已收录」通知：弹窗仍可见时刷新列表
+- (void)onFriendsUpdated:(NSNotification *)note {
+    if (self.isViewLoaded && self.view.window) {
+        [self reloadFriends];
+    }
+}
+
+- (void)reloadFriends {
+    self.friends = [DYYYAutoMessageManager mutualFriends];
+    [self.tableView reloadData];
+    [self refreshEmptyState];
+    [self updateCountLabel];
 }
 
 #pragma mark - 辅助
@@ -222,10 +251,24 @@
     self.countLabel.text = [NSString stringWithFormat:@"已添加 %lu 人", (unsigned long)[HFBlacklist blockedIDs].count];
 }
 
+// 提取隐藏好友匹配参数：优先抖音号（uniqueID/shortID）；
+// 续火花好友池无抖音号字段时，用 HFBlacklist 注册表按 uid 反查抖音号，再退 secUid/uid
 - (NSString *)douyinIDForUser:(NSDictionary *)u {
     NSString *uniqueID = u[@"uniqueID"] ?: @"";
     NSString *shortID = u[@"shortID"] ?: @"";
     NSString *dyId = uniqueID.length > 0 ? uniqueID : shortID;
+    if (dyId.length == 0) {
+        NSString *uid = u[@"uid"] ?: @"";
+        if (uid.length > 0) {
+            NSString *fromRegistry = [HFBlacklist douyinIDForUid:uid];
+            if (fromRegistry.length > 0) {
+                dyId = fromRegistry;
+            }
+        }
+    }
+    if (dyId.length == 0) {
+        dyId = u[@"secUid"] ?: @"";
+    }
     if (dyId.length == 0) {
         dyId = u[@"uid"] ?: @"";
     }
