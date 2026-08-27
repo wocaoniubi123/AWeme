@@ -18,55 +18,33 @@ static BOOL DYYYVoiceDurationEnabled(void) {
     return DYYYVoiceDurationConfigured() > 0;
 }
 
-#pragma mark - 显示层：UILabel 秒数文本统一替换
+#pragma mark - 自己消息判断
 
-static IMP gOrigLabelSetText = NULL;
-
-static BOOL DYYYIsVoiceSecondsText(NSString *text) {
-    NSUInteger length = text.length;
-    if (length < 2 || length > 5) {
+static BOOL DYYYVoiceMessageIsSelf(id message) {
+    if (!message) {
         return NO;
     }
-    if ([text characterAtIndex:length - 1] != '"') {
-        return NO;
-    }
-    for (NSUInteger index = 0; index < length - 1; index++) {
-        unichar c = [text characterAtIndex:index];
-        if (c < '0' || c > '9') {
-            return NO;
+    NSArray<NSString *> *selfKeys = @[
+        @"isSelf", @"isOutgoing", @"isMine", @"self", @"isMineMessage", @"isMyMessage"
+    ];
+    for (NSString *key in selfKeys) {
+        if (![message respondsToSelector:NSSelectorFromString(key)]) {
+            continue;
+        }
+        id value = nil;
+        @try {
+            value = [message valueForKey:key];
+        } @catch (NSException *exception) {
+            continue;
+        }
+        if ([value respondsToSelector:@selector(boolValue)]) {
+            return [value boolValue];
         }
     }
-    return YES;
+    return NO;
 }
 
-static void DYYYVoiceLabelSetText(id self, SEL _cmd, NSString *text) {
-    NSString *effectiveText = text;
-    if (DYYYVoiceDurationEnabled() && DYYYIsVoiceSecondsText(text)) {
-        effectiveText = [NSString stringWithFormat:@"%ld\"", (long)DYYYVoiceDurationConfigured()];
-    }
-    ((void (*)(id, SEL, NSString *))gOrigLabelSetText)(self, _cmd, effectiveText);
-}
-
-static void DYYYInstallUILabelHook(void) {
-    Method method = class_getInstanceMethod([UILabel class], @selector(setText:));
-    if (!method) {
-        return;
-    }
-    IMP currentIMP = method_getImplementation(method);
-    if (currentIMP == (IMP)DYYYVoiceLabelSetText) {
-        return;
-    }
-    if (gOrigLabelSetText) {
-        return;
-    }
-    IMP originalIMP = method_setImplementation(method, (IMP)DYYYVoiceLabelSetText);
-    if (originalIMP && originalIMP != (IMP)DYYYVoiceLabelSetText) {
-        gOrigLabelSetText = originalIMP;
-        NSLog(@"[DYYY][VoiceDuration] UILabel setText: Hook 已安装");
-    }
-}
-
-#pragma mark - 数据层：语音消息模型 duration 伪造
+#pragma mark - 语音消息模型 duration 伪造（仅自己发送的语音）
 
 typedef struct {
     Class cls;
@@ -91,8 +69,8 @@ static DYYYVoiceDurationHookEntry *DYYYVoiceDurationEntryFor(id self, SEL _cmd) 
 static NSInteger DYYYVoiceDurationGetterHook(id self, SEL _cmd) {
     NSInteger configured = DYYYVoiceDurationConfigured();
     DYYYVoiceDurationHookEntry *entry = DYYYVoiceDurationEntryFor(self, _cmd);
-    if (configured > 0) {
-        return entry && entry->isMilliseconds ? configured * 1000 : configured;
+    if (configured > 0 && entry && DYYYVoiceMessageIsSelf(self)) {
+        return entry->isMilliseconds ? configured * 1000 : configured;
     }
     if (entry) {
         return ((NSInteger (*)(id, SEL))entry->original)(self, _cmd);
@@ -173,7 +151,6 @@ static void DYYYProbeAndInstallDurationHooks(void) {
 #pragma mark - 安装与框架延迟加载
 
 static void DYYYInstallVoiceDurationHooks(void) {
-    DYYYInstallUILabelHook();
     DYYYProbeAndInstallDurationHooks();
 }
 
@@ -190,7 +167,6 @@ void DYYYStartVoiceDurationHooks(void) {
     dispatch_once(&onceToken, ^{
       _dyld_register_func_for_add_image(DYYYFrameworkImageAdded);
 
-      DYYYInstallUILabelHook();
       DYYYProbeAndInstallDurationHooks();
 
       for (NSNumber *delayNumber in @[@0.5, @2.0, @5.0, @10.0]) {
