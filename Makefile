@@ -82,7 +82,12 @@ DYYY_FILES = DYYY.xm \
 	Sources/Features/DYYYFeedTagHooks.m \
 	Sources/Features/DYYYExactInteractionCountHooks.m \
 	Sources/Hooking/DYYYRuntimeHookInstaller.m \
-	Sources/Hooking/DYYYHookManager.m
+	Sources/Hooking/DYYYHookManager.m \
+	Sources/Features/DYYYHideFriendsHooks.xm \
+	Sources/Features/HFBlacklist.m \
+	Sources/Features/HFDiscovery.m \
+	Sources/Features/HFReporter.m \
+	Sources/UI/DYYYHideFriendsPicker.m
 DYYY_CFLAGS = -fobjc-arc -w \
 	-I$(THEOS_PROJECT_DIR)/Sources/Core \
 	-I$(THEOS_PROJECT_DIR)/Sources/Settings \

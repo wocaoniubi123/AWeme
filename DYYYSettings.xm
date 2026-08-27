@@ -28,6 +28,10 @@
 #import "DYYYSettingsHelper.h"
 #import "DYYYUtils.h"
 
+#import "HFConstants.h"
+#import "HFBlacklist.h"
+#import "DYYYHideFriendsPicker.h"
+
 @class DYYYIconOptionsDialogView;
 static void showIconOptionsDialog(NSString *title, UIImage *previewImage, NSString *saveFilename, void (^onClear)(void), void (^onSelect)(void));
 
@@ -6247,6 +6251,162 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       [rootVC.navigationController pushViewController:(UIViewController *)subVC animated:YES];
     };
     [mainItems addObject:autoMessageSettingItem];
+
+    // 创建抖音密友设置分类（隐藏好友功能，由 HideFriends v1.4.0 并入）
+    AWESettingItemModel *hideFriendsSettingItem = [[%c(AWESettingItemModel) alloc] init];
+    hideFriendsSettingItem.identifier = @"DYYYHideFriendsSettings";
+    hideFriendsSettingItem.title = @"抖音密友";
+    hideFriendsSettingItem.detail = @"";
+    hideFriendsSettingItem.type = 0;
+    hideFriendsSettingItem.svgIconImageName = @"ic_userban_outlined_20";
+    hideFriendsSettingItem.cellType = 26;
+    hideFriendsSettingItem.colorStyle = 2;
+    hideFriendsSettingItem.isEnable = YES;
+    hideFriendsSettingItem.cellTappedBlock = ^{
+      NSMutableArray<AWESettingItemModel *> *hfSwitchItems = [NSMutableArray array];
+
+      // 总开关：开启后隐藏黑名单好友相关内容（联动各分项开关）
+      AWESettingItemModel *hfAllItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : HF_KEY_HIDE_ALL_FRIENDS,
+              @"title" : @"隐藏好友总开关",
+              @"subTitle" : @"开启后隐藏黑名单好友相关内容",
+              @"detail" : @"",
+              @"imageName" : @"ic_gearsimplify_outlined_20",
+              @"cellType" : @37
+          }];
+      hfAllItem.isEnable = YES;
+      [hfSwitchItems addObject:hfAllItem];
+
+      // 隐藏好友推荐（AFD 系列视图）
+      AWESettingItemModel *hfRecommendItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : HF_KEY_HIDE_FRIEND_RECOMMEND,
+              @"title" : @"隐藏好友推荐",
+              @"subTitle" : @"隐藏推荐流/搜索中的好友推荐卡片与标签",
+              @"detail" : @"",
+              @"imageName" : @"ic_usertwo_outlined_20",
+              @"cellType" : @37
+          }];
+      hfRecommendItem.isEnable = YES;
+      [hfSwitchItems addObject:hfRecommendItem];
+
+      // 隐藏消息/私信入口
+      AWESettingItemModel *hfMessageItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : HF_KEY_HIDE_MESSAGE_ENTRY,
+              @"title" : @"隐藏消息入口",
+              @"subTitle" : @"隐藏私信 Tab 推送横幅与侧边栏",
+              @"detail" : @"",
+              @"imageName" : @"ic_msg_outlined_20",
+              @"cellType" : @37
+          }];
+      hfMessageItem.isEnable = YES;
+      [hfSwitchItems addObject:hfMessageItem];
+
+      // 隐藏关注/粉丝列表入口
+      AWESettingItemModel *hfListItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : HF_KEY_HIDE_FRIEND_LIST,
+              @"title" : @"隐藏关注/粉丝入口",
+              @"subTitle" : @"隐藏个人主页关注/粉丝列表入口",
+              @"detail" : @"",
+              @"imageName" : @"ic_usertwo_outlined_20",
+              @"cellType" : @37
+          }];
+      hfListItem.isEnable = YES;
+      [hfSwitchItems addObject:hfListItem];
+
+      NSMutableArray<AWESettingItemModel *> *hfBlacklistItems = [NSMutableArray array];
+
+      // 黑名单开关
+      AWESettingItemModel *hfBlacklistSwitchItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : HF_KEY_BLACKLIST_ENABLED,
+              @"title" : @"黑名单隐藏",
+              @"subTitle" : @"开启后按抖音号/UID/昵称隐藏好友",
+              @"detail" : @"",
+              @"imageName" : @"ic_userban_outlined_20",
+              @"cellType" : @37
+          }];
+      hfBlacklistSwitchItem.isEnable = YES;
+      [hfBlacklistItems addObject:hfBlacklistSwitchItem];
+
+      // 选择隐藏好友：打开 DYYY 居中卡片选择器（互关好友多选）
+      NSArray *savedHFIDs = [HFBlacklist blockedIDs];
+      NSInteger savedHFCount = savedHFIDs.count;
+      AWESettingItemModel *hfManageItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYHideFriendsManage",
+              @"title" : @"选择隐藏好友",
+              @"detail" : [NSString stringWithFormat:@"已选 %ld 人", (long)savedHFCount],
+              @"imageName" : @"ic_personcircleclean_outlined_20",
+              @"cellType" : @26
+          }];
+      // createSettingItem: 会用 DYYYHideFriendsManage 键覆盖 detail（该键无存储值），重新覆盖为"已选 X 人"
+      hfManageItem.detail = [NSString stringWithFormat:@"已选 %ld 人", (long)savedHFCount];
+      [hfManageItem refreshCell];
+      hfManageItem.cellTappedBlock = ^{
+        [DYYYHideFriendsPicker present];
+      };
+      [hfBlacklistItems addObject:hfManageItem];
+
+      // 手动添加：输入抖音号/UID/昵称加入黑名单
+      AWESettingItemModel *hfManualItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYHideFriendsManualAdd",
+              @"title" : @"手动添加好友",
+              @"subTitle" : @"输入抖音号、UID 或昵称",
+              @"detail" : @"",
+              @"imageName" : @"ic_userplus_outlined_20",
+              @"cellType" : @26
+          }];
+      hfManualItem.cellTappedBlock = ^{
+        [DYYYSettingsHelper showTextInputAlert:@"添加好友"
+                                     defaultText:nil
+                                      placeholder:@"如：douyin123 或昵称"
+                                       onConfirm:^(NSString *text) {
+          NSString *trimmed = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+          if (trimmed.length == 0) {
+            [DYYYUtils showToast:@"不能为空"];
+            return;
+          }
+          [HFBlacklist addBlockedID:trimmed];
+          [HFBlacklist postBlacklistChangedNotification];
+          [DYYYUtils showToast:[NSString stringWithFormat:@"已添加：%@", trimmed]];
+        }
+                                        onCancel:nil];
+      };
+      [hfBlacklistItems addObject:hfManualItem];
+
+      // 关于
+      NSMutableArray<AWESettingItemModel *> *hfAboutItems = [NSMutableArray array];
+      AWESettingItemModel *hfAboutItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYHideFriendsAbout",
+              @"title" : @"说明",
+              @"detail" : @"匹配规则：依次对比抖音号、UID、昵称包含\n在推荐流、关注列表、私信会话等位置匹配到即自动隐藏",
+              @"imageName" : @"ic_comment_outlined_20",
+              @"cellType" : @26
+          }];
+      hfAboutItem.isEnable = YES;
+      [hfAboutItems addObject:hfAboutItem];
+
+      NSMutableArray *sections = [NSMutableArray array];
+      [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"功能开关" items:hfSwitchItems]];
+      [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"黑名单" items:hfBlacklistItems]];
+      [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"关于" items:hfAboutItems]];
+
+      DYYYRegisterSearchSections(@"抖音密友", sections);
+      if (DYYYBuildingSettingsSearchIndex) {
+          return;
+      }
+
+      AWESettingBaseViewController *subVC = [DYYYSettingsHelper createSubSettingsViewController:@"抖音密友" sections:sections];
+      DYYYAttachSubSettingsSearchHeader(subVC, @"抖音密友", sections);
+      [rootVC.navigationController pushViewController:(UIViewController *)subVC animated:YES];
+    };
+    [mainItems addObject:hideFriendsSettingItem];
 
     // 创建备份设置分类
     AWESettingSectionModel *backupSection = [[%c(AWESettingSectionModel) alloc] init];

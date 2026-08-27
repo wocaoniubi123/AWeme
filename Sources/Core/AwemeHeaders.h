@@ -1052,6 +1052,23 @@ typedef NS_ENUM(NSUInteger, DYEdgeMode) {
 @property(nonatomic) BOOL hidden;
 @end
 
+// 用户主页 Tab 列表模型（作品/喜欢/关注/粉丝）
+@interface AWEUserTabListModel : NSObject
+@property(nonatomic, copy) NSString *profileLandingTab;
+@end
+
+// 关注用户卡片（横滑变体 _HG）
+@interface BDPFollowUserView_HG : UIView
+@end
+
+// 关注用户视图
+@interface BDPFollowUserView : UIView
+@end
+
+// 关注用户卡片
+@interface BDPFollowUserCard : UIView
+@end
+
 @interface AWENewLiveSkylightViewController : UIViewController
 - (void)showSkylight:(BOOL)arg0 animated:(BOOL)arg1 actionMethod:(unsigned long long)arg2;
 - (void)updateIsSkylightShowing:(BOOL)arg0;
