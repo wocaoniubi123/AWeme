@@ -69,22 +69,36 @@ static NSString *DYYYCFUidOf(id obj) {
 static id DYYYCFUserInView(UIView *view) {
     if (!view) return nil;
     // 直接持有用户对象
-    for (NSString *k in @[@"user", @"userModel", @"targetUser", @"author", @"toUser"]) {
+    for (NSString *k in @[@"user", @"userModel", @"targetUser", @"author", @"toUser",
+                          @"userInfo", @"authorUser", @"friend", @"friendModel",
+                          @"relationUser", @"momentUser", @"storyUser"]) {
         id v = DYYYCFSafeKV(view, k);
         if (v && v != view && DYYYCFUidOf(v)) return v;
     }
-    // 作品模型 → 作者
-    for (NSString *k in @[@"aweme", @"awemeModel"]) {
+    // 作品/动态/故事模型 → 作者/用户
+    for (NSString *k in @[@"aweme", @"awemeModel", @"feed", @"feedModel", @"video", @"videoModel",
+                          @"moment", @"momentModel", @"story", @"storyModel"]) {
         id v = DYYYCFSafeKV(view, k);
         if (!v || v == view) continue;
-        id author = DYYYCFSafeKV(v, @"author");
-        if (author && author != v && DYYYCFUidOf(author)) return author;
+        for (NSString *ik in @[@"author", @"user", @"creator", @"owner"]) {
+            id inner = DYYYCFSafeKV(v, ik);
+            if (inner && inner != v && DYYYCFUidOf(inner)) return inner;
+        }
     }
     // 会话模型 → 对端用户
-    for (NSString *k in @[@"conversation", @"chat"]) {
+    for (NSString *k in @[@"conversation", @"chat", @"chatModel", @"session", @"dialog"]) {
         id v = DYYYCFSafeKV(view, k);
         if (!v || v == view) continue;
-        for (NSString *ik in @[@"toUser", @"user", @"targetUser"]) {
+        for (NSString *ik in @[@"toUser", @"user", @"targetUser", @"peerUser", @"otherUser"]) {
+            id inner = DYYYCFSafeKV(v, ik);
+            if (inner && inner != v && DYYYCFUidOf(inner)) return inner;
+        }
+    }
+    // 评论模型 → 评论者
+    for (NSString *k in @[@"comment", @"commentModel", @"reply", @"replyModel"]) {
+        id v = DYYYCFSafeKV(view, k);
+        if (!v || v == view) continue;
+        for (NSString *ik in @[@"user", @"author", @"commentUser"]) {
             id inner = DYYYCFSafeKV(v, ik);
             if (inner && inner != v && DYYYCFUidOf(inner)) return inner;
         }
@@ -150,6 +164,17 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 %end
 
 %hook AWEIMMessageTabSideBarView
+- (void)layoutSubviews {
+    %orig;
+    DYYYCFHideIfSelected(self);
+}
+%end
+
+// ============================================================
+// 播放页关注提示（"XX 关注了你"等，按对应用户精确隐藏）
+// ============================================================
+
+%hook AWEPlayInteractionFollowPromptView
 - (void)layoutSubviews {
     %orig;
     DYYYCFHideIfSelected(self);
