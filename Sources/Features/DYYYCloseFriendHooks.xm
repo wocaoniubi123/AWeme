@@ -42,18 +42,21 @@ static NSArray<NSString *> *DYYYCFSelectedUids(void) {
 }
 
 // 同步选中好友到 HFBlacklist 黑名单（黑名单未变时不重复广播，避免频繁 reload）
-static NSArray<NSString *> *DYYYCFLastSynced = nil;
 static void DYYYCFSyncBlacklist(void) {
     BOOL enabled = [[NSUserDefaults standardUserDefaults] boolForKey:kDYYYCloseFriendHideEnabledKey];
     NSArray *uids = DYYYCFSelectedUids();
-    if (!DYYYCFLastSynced || ![DYYYCFLastSynced isEqualToArray:uids]) {
-        DYYYCFLastSynced = uids;
-        [HFBlacklist saveBlockedIDs:uids];
-        HFSetBool(HF_KEY_BLACKLIST_ENABLED, enabled);
+    NSSet *target = [NSSet setWithArray:uids];
+    NSSet *current = [NSSet setWithArray:[HFBlacklist blockedIDs]];
+    if (![target isEqualToSet:current]) {
+        for (NSString *uid in target) {
+            if (![current containsObject:uid]) [HFBlacklist addBlockedID:uid];
+        }
+        for (NSString *uid in current) {
+            if (![target containsObject:uid]) [HFBlacklist removeBlockedID:uid];
+        }
         [HFBlacklist postBlacklistChangedNotification];
-    } else {
-        HFSetBool(HF_KEY_BLACKLIST_ENABLED, enabled);
     }
+    HFSetBool(HF_KEY_BLACKLIST_ENABLED, enabled);
 }
 
 // ============================================================
