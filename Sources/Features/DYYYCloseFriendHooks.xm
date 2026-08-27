@@ -1,14 +1,16 @@
 //
 //  DYYYCloseFriendHooks.xm
-//  DYYY - 抖音密友（一键隐藏）Hook 模块
+//  DYYY - 抖音密友（按好友粒度精确隐藏）Hook 模块
 //
-//  基于 Aweme v39.9 二进制扫描结果验证的类名：
-//    - 好友推荐：AFDFriendRecommendTagView / AFDRecommendToFriendEntranceLabel / AFDNewFastReplyView
-//               / BDPFollowUserView_HG / BDPFollowUserView / BDPFollowUserCard
+//  需求：只隐藏「选择隐藏好友」中选中的好友，不隐藏整个控件。
+//  覆盖范围（基于 Aweme v39.9 二进制扫描验证的类名）：
+//    - 好友推荐：推荐流/搜索中的好友推荐卡片与标签（随 cell 隐藏）
 //    - 消息入口：AWEIMMessageTabOptPushBannerView / AWEIMMessageTabSideBarView
-//    - 关注/粉丝入口：AWEUserProfileTabHelper（tabRemoveWithTabType:）
+//    - 关注/粉丝/朋友列表：个人主页互关/关注/粉丝/朋友列表 cell
 //
-//  一键隐藏开关打开时，以上目标统一隐藏；关闭时恢复。
+//  实现：hook UICollectionView/UITableView 的 willDisplayCell，
+//        从 cell 中轻量提取用户 uid（白名单 key，最多两级），
+//        命中选中好友列表则隐藏该 cell；消息横幅/侧边栏单独 hook。
 //
 
 #import <objc/runtime.h>
@@ -23,116 +25,140 @@ static inline BOOL DYYYCFHideEnabled(void) {
     return [[NSUserDefaults standardUserDefaults] boolForKey:kDYYYCloseFriendHideEnabledKey];
 }
 
-// 判断是否为关系类 Tab（关注 / 粉丝 / 朋友）
-// ponytail: 基于常见枚举值做启发式判断，失败则保留（不影响其他 Tab）
-//           若版本 Tab 类型枚举变化，需调整此处判定
-static BOOL isRelationTabType(NSInteger type) {
-    // 常见取值：关注=3 粉丝=4 朋友=5（版本差异可能朋友=6）
-    return (type == 3 || type == 4 || type == 5);
+// 安全 KVC：对象无该 key 或取值异常时返回 nil，避免 NSUnknownKeyException
+static id DYYYCFSafeKV(id obj, NSString *key) {
+    if (!obj || key.length == 0) return nil;
+    if (![obj respondsToSelector:NSSelectorFromString(key)]) return nil;
+    @try {
+        return [obj valueForKey:key];
+    } @catch (NSException *e) {
+        return nil;
+    }
+}
+
+// 选中隐藏好友的 uid 集合（DYYYCloseFriendList 为续火花好友池字典数组，取 uid 字段）
+static NSSet *DYYYCFSelectedUids(void) {
+    NSArray *list = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYCloseFriendListKey];
+    if (![list isKindOfClass:[NSArray class]]) return [NSSet set];
+    NSMutableSet *uids = [NSMutableSet set];
+    for (id item in list) {
+        NSString *uid = nil;
+        if ([item isKindOfClass:[NSDictionary class]]) {
+            id v = item[@"uid"];
+            uid = [v isKindOfClass:[NSString class]] ? v : nil;
+        } else if ([item isKindOfClass:[NSString class]]) {
+            uid = item;
+        }
+        if (uid.length > 0) [uids addObject:uid];
+    }
+    return uids;
+}
+
+// 从用户对象提取 uid（白名单 key）
+static NSString *DYYYCFUidOf(id obj) {
+    if (!obj) return nil;
+    for (NSString *k in @[@"uid", @"userId", @"userID"]) {
+        id v = DYYYCFSafeKV(obj, k);
+        if ([v isKindOfClass:[NSString class]] && [v length] > 0) return v;
+        if ([v isKindOfClass:[NSNumber class]]) return [v stringValue];
+    }
+    return nil;
+}
+
+// 在 cell/控件中查找用户对象（白名单 key，最多两级）
+static id DYYYCFUserInView(UIView *view) {
+    if (!view) return nil;
+    // 直接持有用户对象
+    for (NSString *k in @[@"user", @"userModel", @"targetUser", @"author", @"toUser"]) {
+        id v = DYYYCFSafeKV(view, k);
+        if (v && v != view && DYYYCFUidOf(v)) return v;
+    }
+    // 作品模型 → 作者
+    for (NSString *k in @[@"aweme", @"awemeModel"]) {
+        id v = DYYYCFSafeKV(view, k);
+        if (!v || v == view) continue;
+        id author = DYYYCFSafeKV(v, @"author");
+        if (author && author != v && DYYYCFUidOf(author)) return author;
+    }
+    // 会话模型 → 对端用户
+    for (NSString *k in @[@"conversation", @"chat"]) {
+        id v = DYYYCFSafeKV(view, k);
+        if (!v || v == view) continue;
+        for (NSString *ik in @[@"toUser", @"user", @"targetUser"]) {
+            id inner = DYYYCFSafeKV(v, ik);
+            if (inner && inner != v && DYYYCFUidOf(inner)) return inner;
+        }
+    }
+    return nil;
+}
+
+// 隐藏视图（alpha=0 + hidden + 禁用交互 + contentView 隐藏，与 HFBlacklist 一致）
+static void DYYYCFHideView(UIView *view) {
+    if (!view) return;
+    view.alpha = 0.0;
+    view.hidden = YES;
+    view.userInteractionEnabled = NO;
+    UIView *content = DYYYCFSafeKV(view, @"contentView");
+    if ([content isKindOfClass:[UIView class]]) content.hidden = YES;
+}
+
+// 命中选中好友则隐藏 cell/控件
+static BOOL DYYYCFHideIfSelected(UIView *view) {
+    if (!DYYYCFHideEnabled()) return NO;
+    NSSet *uids = DYYYCFSelectedUids();
+    if (uids.count == 0) return NO;
+    id user = DYYYCFUserInView(view);
+    NSString *uid = DYYYCFUidOf(user);
+    if (uid.length > 0 && [uids containsObject:uid]) {
+        DYYYCFHideView(view);
+        return YES;
+    }
+    return NO;
 }
 
 // ============================================================
-// 1. 隐藏「好友推荐」卡片 / 标签 / 入口
+// 通用：列表 cell 精确隐藏（覆盖好友推荐卡片/标签、关注/粉丝/朋友列表）
 // ============================================================
 
-%hook AFDFriendRecommendTagView
-- (void)layoutSubviews {
+%hook UICollectionView
+- (void)collectionView:(UICollectionView *)collectionView
+       willDisplayCell:(UICollectionViewCell *)cell
+    forItemAtIndexPath:(NSIndexPath *)indexPath {
     %orig;
-    if (DYYYCFHideEnabled()) { self.hidden = YES; }
+    DYYYCFHideIfSelected(cell);
 }
 %end
 
-%hook AFDRecommendToFriendEntranceLabel
-- (void)layoutSubviews {
+%hook UITableView
+- (void)tableView:(UITableView *)tableView
+  willDisplayCell:(UITableViewCell *)cell
+forRowAtIndexPath:(NSIndexPath *)indexPath {
     %orig;
-    if (DYYYCFHideEnabled()) { self.hidden = YES; }
-}
-%end
-
-%hook AFDNewFastReplyView
-- (void)layoutSubviews {
-    %orig;
-    if (DYYYCFHideEnabled()) { self.hidden = YES; }
-}
-%end
-
-%hook BDPFollowUserView_HG
-- (void)layoutSubviews {
-    %orig;
-    if (DYYYCFHideEnabled()) { self.hidden = YES; }
-}
-%end
-
-%hook BDPFollowUserView
-- (void)layoutSubviews {
-    %orig;
-    if (DYYYCFHideEnabled()) { self.hidden = YES; }
-}
-%end
-
-%hook BDPFollowUserCard
-- (void)layoutSubviews {
-    %orig;
-    if (DYYYCFHideEnabled()) { self.hidden = YES; }
+    DYYYCFHideIfSelected(cell);
 }
 %end
 
 // ============================================================
-// 2. 隐藏「消息」Tab 推送横幅与侧边栏
+// 消息入口：私信 Tab 推送横幅与侧边栏（按会话对端用户精确隐藏）
 // ============================================================
 
 %hook AWEIMMessageTabOptPushBannerView
 - (void)layoutSubviews {
     %orig;
-    if (DYYYCFHideEnabled()) { self.hidden = YES; }
+    DYYYCFHideIfSelected(self);
 }
 %end
 
 %hook AWEIMMessageTabSideBarView
 - (void)layoutSubviews {
     %orig;
-    if (DYYYCFHideEnabled()) { self.hidden = YES; }
+    DYYYCFHideIfSelected(self);
 }
-%end
-
-// ============================================================
-// 3. 隐藏个人主页「关注 / 粉丝 / 朋友」Tab
-//    通过 hook AWEUserProfileTabHelper 的 tabModels，
-//    过滤掉 profileTabType 对应的关注、粉丝、朋友 Tab。
-//    Tab 类型值由运行时扫描枚举得出，常见取值：
-//      作品=0 / 喜欢=1 / 收藏=2 / 关注=3 / 粉丝=4 / 朋友=5（仅供参考，运行时兼容）
-//    策略：打开开关时移除，关闭时不做处理（走原生）。
-// ============================================================
-
-%hook AWEUserProfileTabHelper
-
-- (NSArray *)tabModels {
-    NSArray *original = %orig;
-    if (!DYYYCFHideEnabled()) {
-        return original;
-    }
-    NSMutableArray *filtered = [NSMutableArray array];
-    // ponytail: 简单按 profileTabType 过滤，未知 Tab 类型保留
-    //           若版本 Tab 类型枚举变化，需调整 isRelationTabType 判定
-    for (id model in original) {
-        if (![model respondsToSelector:@selector(profileTabType)]) {
-            [filtered addObject:model];
-            continue;
-        }
-        NSInteger type = [model profileTabType];
-        if (isRelationTabType(type)) {
-            continue; // 移除关注/粉丝/朋友
-        }
-        [filtered addObject:model];
-    }
-    return filtered;
-}
-
 %end
 
 // ============================================================
 // 构造
 // ============================================================
 %ctor {
-    // 直接激活所有 hook（内部由 DYYYCFHideEnabled() 开关控制是否生效）
+    // 直接激活所有 hook（内部由 DYYYCFHideEnabled() 开关 + 选中列表控制是否生效）
 }
