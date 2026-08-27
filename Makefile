@@ -47,6 +47,9 @@ DYYY_FILES = DYYY.xm \
 	DYYYLongPressPanel.xm \
 	DYYYAutoMessage.xm \
 	Sources/Features/DYYYCloseFriendHooks.xm \
+	Sources/Features/HFBlacklist.m \
+	Sources/Features/HFDiscovery.m \
+	Sources/Features/HFReporter.m \
 	Sources/Features/DYYYFloatSpeedButton.m \
 	Sources/Settings/DYYYSettingsHelper.m \
 	Sources/Settings/DYYYPickerDelegates.m \
