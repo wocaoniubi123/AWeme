@@ -696,7 +696,7 @@ static NSSet<NSString *> *DYYYInlineTextInputIdentifiers(void) {
           @"DYYYSelfTitle",
           @"DYYYSheetBlurTransparent", @"DYYYTabBarHeight", @"DYYYTimelineVerticalPosition", @"DYYYTopBarTransparent",
           @"DYYYEnableFloatClearButtonSize", @"DYYYSpeedButtonSize", @"DYYYSpeedSettings", @"DYYYAutoHideSpeedButtonTime",
-          @"DYYYSpeedButtonEdgeInset", @"DYYYClearButtonEdgeInset"
+          @"DYYYSpeedButtonEdgeInset", @"DYYYClearButtonEdgeInset", @"DYYYVoiceDuration"
       ]];
     });
     return identifiers;
@@ -712,6 +712,7 @@ static NSString *DYYYInlineTextInputPlaceholder(NSString *identifier) {
         @"DYYYAutoHideSpeedButtonTime" : @"s",
         @"DYYYSpeedButtonEdgeInset" : @"0-100，0=贴死边",
         @"DYYYClearButtonEdgeInset" : @"0-100，0=贴死边",
+        @"DYYYVoiceDuration" : @"秒，0=关闭",
         @"DYYYAutoSparkMessage" : @"默认续火花",
         @"DYYYCommentContent" : @"不填则默认",
         @"DYYYVideoBGColor" : @"十六进制", @"DYYYDanmuColor" : @"十六进制或 random",
@@ -741,7 +742,8 @@ static UIKeyboardType DYYYInlineTextInputKeyboardType(NSString *identifier) {
         @"DYYYSheetBlurTransparent", @"DYYYTimelineVerticalPosition", @"DYYYTopBarTransparent", @"DYYYEnableFloatClearButtonSize",
         @"DYYYSpeedButtonSize", @"DYYYAutoHideSpeedButtonTime", @"DYYYSpeedButtonEdgeInset", @"DYYYClearButtonEdgeInset"
     ]];
-    if ([identifier isEqualToString:@"DYYYFilterLowLikes"] || [identifier isEqualToString:@"DYYYFilterTimeLimit"]) {
+    if ([identifier isEqualToString:@"DYYYFilterLowLikes"] || [identifier isEqualToString:@"DYYYFilterTimeLimit"] ||
+        [identifier isEqualToString:@"DYYYVoiceDuration"]) {
         return UIKeyboardTypeNumberPad;
     }
     return [decimalIdentifiers containsObject:identifier] ? UIKeyboardTypeDecimalPad : UIKeyboardTypeDefault;
@@ -882,6 +884,19 @@ static NSString *DYYYCommitInlineTextInput(AWESettingItemModel *itemModel, NSStr
                 [speedButton resetFadeTimer];
             }
         }
+    } else if ([identifier isEqualToString:@"DYYYVoiceDuration"]) {
+        if (value.length == 0) {
+            [DYYYUtils showToast:@"请输入有效的秒数"];
+            return nil;
+        }
+        NSScanner *scanner = [NSScanner scannerWithString:value];
+        NSInteger seconds = 0;
+        if (![scanner scanInteger:&seconds] || seconds < 0 || seconds > 600 || !scanner.isAtEnd) {
+            [DYYYUtils showToast:@"请输入0-600之间的有效数值"];
+            return nil;
+        }
+        [NSUserDefaults.standardUserDefaults setInteger:seconds forKey:identifier];
+        value = [NSString stringWithFormat:@"%ld", (long)seconds];
     } else {
         [DYYYSettingsHelper setUserDefaults:value forKey:identifier];
     }
@@ -3179,7 +3194,12 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
             @"title" : @"选择呼出手势",
             @"detail" : @"",
             @"cellType" : @26,
-            @"imageName" : @"ic_handshake_outlined"}
+            @"imageName" : @"ic_handshake_outlined"},
+          @{@"identifier" : @"DYYYVoiceDuration",
+            @"title" : @"语音时长",
+            @"detail" : @"统一显示/伪造语音秒数，0=关闭",
+            @"cellType" : @26,
+            @"imageName" : @"ic_quaver_outlined_20"}
       ];
 
       for (NSDictionary *dict in controlSettings) {

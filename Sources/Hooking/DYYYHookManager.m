@@ -12,6 +12,7 @@
 #import "DYYYLoginRepairHooks.h"
 #import "DYYYMiniProgramRewardBypass.h"
 #import "DYYYSearchKeyboardVoiceHooks.h"
+#import "DYYYVoiceDurationHooks.h"
 
 #import <mach/mach_time.h>
 #import <stdatomic.h>
@@ -41,6 +42,7 @@ static const DYYYHookDescriptor kDYYYHookDescriptors[] = {
     { "comment.extra-tabs", DYYYHookPhaseAfterAgreement, DYYYStartHideCommentAIAnalysisHooks },
     { "feed.template", DYYYHookPhaseAfterAgreement, DYYYStartHideTemplateCollectionHooks },
     { "search.keyboard-voice", DYYYHookPhaseAfterAgreement, DYYYStartSearchKeyboardVoiceHooks },
+    { "voice.duration", DYYYHookPhaseAfterAgreement, DYYYStartVoiceDurationHooks },
     { "performance.fps-overlay", DYYYHookPhaseAfterAgreement, DYYYStartFPSOverlay },
     { "interaction-counts.exact", DYYYHookPhaseAfterAgreement, DYYYStartExactInteractionCountHooks },
 };
