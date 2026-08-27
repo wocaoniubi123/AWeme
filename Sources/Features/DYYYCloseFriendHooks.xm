@@ -3,14 +3,15 @@
 //  DYYY - 抖音密友（按好友粒度精确隐藏）Hook 模块
 //
 //  需求：只隐藏「选择隐藏好友」中选中的好友，不隐藏整个控件。
-//  覆盖范围（基于 Aweme v39.9 二进制扫描验证的类名）：
+//  覆盖范围：
 //    - 好友推荐：推荐流/搜索中的好友推荐卡片与标签（随 cell 隐藏）
 //    - 消息入口：AWEIMMessageTabOptPushBannerView / AWEIMMessageTabSideBarView
 //    - 关注/粉丝/朋友列表：个人主页互关/关注/粉丝/朋友列表 cell
+//    - 朋友动态/好友圈、消息会话列表、关注 Tab、评论列表、播放页关注提示
 //
 //  实现：hook UICollectionView/UITableView 的 willDisplayCell，
-//        从 cell 中轻量提取用户 uid（白名单 key，最多两级），
-//        命中选中好友列表则隐藏该 cell；消息横幅/侧边栏单独 hook。
+//        先恢复 cell（处理复用），再从 cell 中提取用户 uid（静态白名单 key +
+//        按类缓存的 ivar 遍历兜底），命中选中好友列表则隐藏该 cell。
 //
 
 #import <objc/runtime.h>
@@ -54,7 +55,7 @@ static NSSet *DYYYCFSelectedUids(void) {
     return uids;
 }
 
-// 从用户对象提取 uid（白名单 key）
+// 从用户对象提取 uid（白名单 key，支持字符串/数字）
 static NSString *DYYYCFUidOf(id obj) {
     if (!obj) return nil;
     for (NSString *k in @[@"uid", @"userId", @"userID"]) {
@@ -65,48 +66,72 @@ static NSString *DYYYCFUidOf(id obj) {
     return nil;
 }
 
-// 在 cell/控件中查找用户对象（白名单 key，最多两级）
-static id DYYYCFUserInView(UIView *view) {
-    if (!view) return nil;
-    // 直接持有用户对象
-    for (NSString *k in @[@"user", @"userModel", @"targetUser", @"author", @"toUser",
-                          @"userInfo", @"authorUser", @"friend", @"friendModel",
-                          @"relationUser", @"momentUser", @"storyUser"]) {
-        id v = DYYYCFSafeKV(view, k);
-        if (v && v != view && DYYYCFUidOf(v)) return v;
+// 按类缓存该类的对象类型 ivar 名（去掉下划线前缀），避免每次遍历
+static NSArray<NSString *> *DYYYCFIvarKeysForClass(Class cls) {
+    static NSMutableDictionary *cache = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSMutableDictionary dictionary]; });
+    NSString *clsName = NSStringFromClass(cls);
+    if (!clsName) return @[];
+    NSArray *cached = cache[clsName];
+    if (cached) return cached;
+    NSMutableArray *keys = [NSMutableArray array];
+    unsigned int ivarCount = 0;
+    Ivar *ivars = class_copyIvarList(cls, &ivarCount);
+    for (unsigned j = 0; j < ivarCount; j++) {
+        const char *type = ivar_getTypeEncoding(ivars[j]);
+        if (type[0] != '@') continue; // 只关心对象类型
+        NSString *key = [NSString stringWithUTF8String:ivar_getName(ivars[j])];
+        if ([key hasPrefix:@"_"]) key = [key substringFromIndex:1];
+        if (key.length > 0) [keys addObject:key];
     }
-    // 作品/动态/故事模型 → 作者/用户
-    for (NSString *k in @[@"aweme", @"awemeModel", @"feed", @"feedModel", @"video", @"videoModel",
-                          @"moment", @"momentModel", @"story", @"storyModel"]) {
-        id v = DYYYCFSafeKV(view, k);
-        if (!v || v == view) continue;
-        for (NSString *ik in @[@"author", @"user", @"creator", @"owner"]) {
-            id inner = DYYYCFSafeKV(v, ik);
-            if (inner && inner != v && DYYYCFUidOf(inner)) return inner;
-        }
-    }
-    // 会话模型 → 对端用户
-    for (NSString *k in @[@"conversation", @"chat", @"chatModel", @"session", @"dialog"]) {
-        id v = DYYYCFSafeKV(view, k);
-        if (!v || v == view) continue;
-        for (NSString *ik in @[@"toUser", @"user", @"targetUser", @"peerUser", @"otherUser"]) {
-            id inner = DYYYCFSafeKV(v, ik);
-            if (inner && inner != v && DYYYCFUidOf(inner)) return inner;
-        }
-    }
-    // 评论模型 → 评论者
-    for (NSString *k in @[@"comment", @"commentModel", @"reply", @"replyModel"]) {
-        id v = DYYYCFSafeKV(view, k);
-        if (!v || v == view) continue;
-        for (NSString *ik in @[@"user", @"author", @"commentUser"]) {
-            id inner = DYYYCFSafeKV(v, ik);
-            if (inner && inner != v && DYYYCFUidOf(inner)) return inner;
-        }
+    free(ivars);
+    cache[clsName] = [keys copy];
+    return cache[clsName];
+}
+
+// 从对象中提取"作者/对端用户"（作品/动态/会话模型的二级字段）
+static id DYYYCFInnerUserOf(id obj) {
+    if (!obj) return nil;
+    for (NSString *ik in @[@"author", @"user", @"toUser", @"targetUser",
+                           @"creator", @"owner", @"peerUser", @"otherUser"]) {
+        id inner = DYYYCFSafeKV(obj, ik);
+        if (inner && inner != obj && DYYYCFUidOf(inner)) return inner;
     }
     return nil;
 }
 
-// 隐藏视图（alpha=0 + hidden + 禁用交互 + contentView 隐藏，与 HFBlacklist 一致）
+// 在 cell/控件中查找用户对象：
+//   1) 静态白名单 key（快速路径）
+//   2) 按类缓存的 ivar 遍历（可靠兜底，覆盖实际字段名）
+static id DYYYCFUserInView(UIView *view) {
+    if (!view) return nil;
+    // 静态白名单 key（常见字段，快速命中）
+    for (NSString *k in @[@"user", @"userModel", @"targetUser", @"author", @"toUser",
+                          @"userInfo", @"authorUser", @"friend", @"friendModel",
+                          @"relationUser", @"momentUser", @"storyUser",
+                          @"aweme", @"awemeModel", @"feed", @"feedModel", @"video", @"videoModel",
+                          @"moment", @"momentModel", @"story", @"storyModel",
+                          @"conversation", @"chat", @"chatModel", @"session", @"dialog",
+                          @"comment", @"commentModel", @"reply", @"replyModel"]) {
+        id v = DYYYCFSafeKV(view, k);
+        if (!v || v == view) continue;
+        if (DYYYCFUidOf(v)) return v;
+        id inner = DYYYCFInnerUserOf(v);
+        if (inner) return inner;
+    }
+    // ivar 遍历兜底（按类缓存，覆盖未列入白名单的实际字段名）
+    for (NSString *k in DYYYCFIvarKeysForClass([view class])) {
+        id v = DYYYCFSafeKV(view, k);
+        if (!v || v == view) continue;
+        if (DYYYCFUidOf(v)) return v;
+        id inner = DYYYCFInnerUserOf(v);
+        if (inner) return inner;
+    }
+    return nil;
+}
+
+// 隐藏视图（alpha=0 + hidden + 禁用交互 + contentView 隐藏）
 static void DYYYCFHideView(UIView *view) {
     if (!view) return;
     view.alpha = 0.0;
@@ -114,6 +139,16 @@ static void DYYYCFHideView(UIView *view) {
     view.userInteractionEnabled = NO;
     UIView *content = DYYYCFSafeKV(view, @"contentView");
     if ([content isKindOfClass:[UIView class]]) content.hidden = YES;
+}
+
+// 恢复视图（处理 cell 复用，避免误隐藏）
+static void DYYYCFRestoreView(UIView *view) {
+    if (!view) return;
+    view.alpha = 1.0;
+    view.hidden = NO;
+    view.userInteractionEnabled = YES;
+    UIView *content = DYYYCFSafeKV(view, @"contentView");
+    if ([content isKindOfClass:[UIView class]]) content.hidden = NO;
 }
 
 // 命中选中好友则隐藏 cell/控件
@@ -131,7 +166,7 @@ static BOOL DYYYCFHideIfSelected(UIView *view) {
 }
 
 // ============================================================
-// 通用：列表 cell 精确隐藏（覆盖好友推荐卡片/标签、关注/粉丝/朋友列表）
+// 通用：列表 cell 精确隐藏（覆盖好友推荐、关注/粉丝/朋友、朋友动态、会话、关注 Tab、评论）
 // ============================================================
 
 %hook UICollectionView
@@ -139,6 +174,7 @@ static BOOL DYYYCFHideIfSelected(UIView *view) {
        willDisplayCell:(UICollectionViewCell *)cell
     forItemAtIndexPath:(NSIndexPath *)indexPath {
     %orig;
+    DYYYCFRestoreView(cell);
     DYYYCFHideIfSelected(cell);
 }
 %end
@@ -148,6 +184,7 @@ static BOOL DYYYCFHideIfSelected(UIView *view) {
   willDisplayCell:(UITableViewCell *)cell
 forRowAtIndexPath:(NSIndexPath *)indexPath {
     %orig;
+    DYYYCFRestoreView(cell);
     DYYYCFHideIfSelected(cell);
 }
 %end
