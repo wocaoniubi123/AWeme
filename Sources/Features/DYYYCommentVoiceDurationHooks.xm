@@ -58,6 +58,26 @@ static NSInteger DYYY_ownerState(UILabel *label) {
     return 0;
 }
 
+static void DYYYVoiceLog(NSString *format, ...) {
+    @try {
+        va_list args;
+        va_start(args, format);
+        NSString *msg = [[NSString alloc] initWithFormat:format arguments:args];
+        va_end(args);
+        NSLog(@"[DYYY] %@", msg);
+        NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/DYYYShare.log"];
+        NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [NSDate date], msg];
+        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
+        if (!fh) {
+            [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        } else {
+            [fh seekToEndOfFile];
+            [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
+            [fh closeFile];
+        }
+    } @catch (NSException *e) {}
+}
+
 static void DYYY_logProbeFailure(UILabel *label) {
     static BOOL logged = NO;
     if (logged) return;
@@ -80,7 +100,7 @@ static void DYYY_logProbeFailure(UILabel *label) {
         [report appendFormat:@"%@]", [names componentsJoinedByString:@","]];
         view = view.superview;
     }
-    NSLog(@"[DYYYVoice] 归属探测未命中，层级：%@", report);
+    DYYYVoiceLog(@"评论语音归属探测未命中，层级：%@", report);
 }
 
 static BOOL DYYY_isOwnVoiceTimeLabel(UILabel *label) {
