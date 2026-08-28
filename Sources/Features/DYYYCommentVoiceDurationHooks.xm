@@ -91,8 +91,15 @@ static NSInteger DYYY_ownerStateFromViewModel(id viewModel) {
     NSArray *modelKeys = @[@"model", @"commentModel", @"comment", @"dataModel", @"itemModel", @"commentItem", @"awemeModel"];
     for (NSString *key in modelKeys) {
         id model = DYYY_safeIvarValue(viewModel, [key UTF8String]);
-        if (model) DYYY_logModelStructure(model, [NSString stringWithFormat:@"viewmodel.%@", key]);
+        if (!model) continue;
         if (DYYY_safeIsSelfScore(model)) return 1;
+        // AWECommentModel 无 isSelf，归属在评论作者用户模型（_commentAuthor/_author）里
+        for (NSString *uk in @[@"_commentAuthor", @"_author", @"user", @"_user"]) {
+            id u = DYYY_safeIvarValue(model, [uk UTF8String]);
+            if (!u) continue;
+            DYYY_logModelStructure(u, [NSString stringWithFormat:@"model.%@.%@", key, uk]);
+            if (DYYY_safeIsSelfScore(u)) return 1;
+        }
     }
     return 0;
 }
