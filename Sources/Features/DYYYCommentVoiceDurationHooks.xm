@@ -6,67 +6,10 @@
 //    自己与对方（无需插件）surface 显示一致。留空则透传。
 // 2) hook UILabel setText:：点开播放时 App 用音频真实时长刷新 _timeLabel，
 //    此处把"自己的语音"的秒数文本替换为配置值（对方点开播放受其设备限制无法控制）。
-//    归属通过运行时向上探测 isSelf/isMine 信号，探测不到打日志，绝不误伤他人语音。
+//    归属判断只走强持有链（CommentNewCell.viewmodel → model），全程异常保护，绝不遍历不可控对象。
 
 static NSInteger DYYY_voiceDurationValue(void) {
     return [NSUserDefaults.standardUserDefaults integerForKey:@"DYYYCommentVoiceDuration"];
-}
-
-static void DYYY_collectObjectIvars(id obj, NSMutableArray *outArray) {
-    Class cls = [obj class];
-    while (cls && cls != [NSObject class]) {
-        unsigned int count = 0;
-        Ivar *ivars = class_copyIvarList(cls, &count);
-        for (unsigned int i = 0; i < count; i++) {
-            const char *type = ivar_getTypeEncoding(ivars[i]);
-            if (type && type[0] == '@') {
-                id value = object_getIvar(obj, ivars[i]);
-                if (value) [outArray addObject:value];
-            }
-        }
-        free(ivars);
-        cls = class_getSuperclass(cls);
-    }
-}
-
-// 递归探测对象树：0=未知 1=自己的。candidates 用于收集候选字段（日志）。
-static NSInteger DYYY_probeObjectTree(id obj, int depth, NSMutableArray<NSString *> *candidates) {
-    if (depth <= 0 || obj == nil) return 0;
-    for (NSString *name in @[@"isSelf", @"isMine", @"isOwner", @"isOwn"]) {
-        if ([obj respondsToSelector:NSSelectorFromString(name)]) {
-            id value = [obj valueForKey:name];
-            if (candidates) {
-                [candidates addObject:[NSString stringWithFormat:@"%@.%@=%@", NSStringFromClass([obj class]), name, value]];
-            }
-            if ([value boolValue]) return 1;
-        }
-    }
-    NSMutableArray *subObjects = [NSMutableArray array];
-    DYYY_collectObjectIvars(obj, subObjects);
-    for (id sub in subObjects) {
-        if (DYYY_probeObjectTree(sub, depth - 1, candidates)) return 1;
-    }
-    return 0;
-}
-
-// 探测单层视图：1=自己的语音 0=未知。递归该层 ivar 直接持有的 model 对象树。
-static NSInteger DYYY_probeOwnerStateInView(UIView *view, NSMutableArray<NSString *> *candidates) {
-    NSMutableArray *objects = [NSMutableArray array];
-    DYYY_collectObjectIvars(view, objects);
-    for (id obj in objects) {
-        if (DYYY_probeObjectTree(obj, 2, candidates)) return 1;
-    }
-    return 0;
-}
-
-static NSInteger DYYY_ownerState(UILabel *label) {
-    UIView *view = label;
-    for (int i = 0; i < 7 && view; i++) {
-        NSInteger state = DYYY_probeOwnerStateInView(view, nil);
-        if (state) return state;
-        view = view.superview;
-    }
-    return 0;
 }
 
 static void DYYYVoiceLog(NSString *format, ...) {
@@ -89,20 +32,81 @@ static void DYYYVoiceLog(NSString *format, ...) {
     } @catch (NSException *e) {}
 }
 
-static void DYYY_logProbeFailure(UILabel *label) {
-    static BOOL logged = NO;
-    if (logged) return;
-    logged = YES;
-    UIView *view = label;
-    NSMutableString *report = [NSMutableString string];
-    for (int i = 0; i < 7 && view; i++) {
-        NSMutableArray *candidates = [NSMutableArray array];
-        DYYY_probeOwnerStateInView(view, candidates);
-        [report appendFormat:@"[%d %@ isSelf:%@]", i, NSStringFromClass(view.class),
-         candidates.count ? [candidates componentsJoinedByString:@","] : @"(无)"];
-        view = view.superview;
+// 安全读取对象指定名 ivar（异常保护，失败返回 nil）。
+static id DYYY_safeIvarValue(id obj, const char *name) {
+    if (!obj || !name) return nil;
+    @try {
+        Ivar ivar = class_getInstanceVariable([obj class], name);
+        return ivar ? object_getIvar(obj, ivar) : nil;
+    } @catch (NSException *e) {
+        return nil;
     }
-    DYYYVoiceLog(@"评论语音归属探测未命中，层级：%@", report);
+}
+
+// 安全读取 BOOL/整型 ivar（offset 读内存，异常保护，失败返回 NO）。
+static BOOL DYYY_safeIvarBool(id obj, const char *name) {
+    if (!obj || !name) return NO;
+    @try {
+        Ivar ivar = class_getInstanceVariable([obj class], name);
+        if (!ivar) return NO;
+        const char *t = ivar_getTypeEncoding(ivar);
+        if (!t) return NO;
+        const char *base = (const char *)(__bridge void *)obj;
+        if (t[0] == 'B' || t[0] == 'c') {
+            return *(BOOL *)(base + ivar_getOffset(ivar)) != 0;
+        }
+        if (t[0] == 'q' || t[0] == 'Q' || t[0] == 'i' || t[0] == 'l') {
+            return *(long long *)(base + ivar_getOffset(ivar)) != 0;
+        }
+    } @catch (NSException *e) {}
+    return NO;
+}
+
+// 检查对象是否命中"自己的"归属：1=命中 0=未命中。
+// 只读 ivar（对象 + BOOL），绝不 valueForKey —— valueForKey 会触发 getter，
+// 对不可控 Swift 对象一旦内部访问坏内存即 EXC_BAD_ACCESS 硬崩，@try/@catch 兜不住。
+static NSInteger DYYY_safeIsSelfScore(id obj) {
+    if (!obj) return 0;
+    for (NSString *name in @[@"isSelf", @"isMine", @"isOwner", @"isOwn",
+                             @"_isSelf", @"_isMine", @"_isOwner", @"_isOwn"]) {
+        if (DYYY_safeIvarBool(obj, name.UTF8String)) return 1;
+        id v = DYYY_safeIvarValue(obj, name.UTF8String);
+        if (v && [v boolValue]) return 1;
+    }
+    return 0;
+}
+
+// 从 viewmodel 及其常见 model 字段里找归属（仅定向 ivar，异常保护）。
+static NSInteger DYYY_ownerStateFromViewModel(id viewModel) {
+    if (!viewModel) return 0;
+    if (DYYY_safeIsSelfScore(viewModel)) return 1;
+    NSArray *modelKeys = @[@"model", @"commentModel", @"comment", @"dataModel", @"itemModel", @"commentItem", @"awemeModel"];
+    for (NSString *key in modelKeys) {
+        id model = DYYY_safeIvarValue(viewModel, [key UTF8String]);
+        if (DYYY_safeIsSelfScore(model)) return 1;
+    }
+    return 0;
+}
+
+static void DYYY_logViewModelStructure(id viewModel) {
+    static BOOL logged = NO;
+    if (logged || !viewModel) return;
+    logged = YES;
+    @try {
+        NSMutableArray *names = [NSMutableArray array];
+        Class cls = [viewModel class];
+        while (cls && cls != [NSObject class]) {
+            unsigned int count = 0;
+            Ivar *ivars = class_copyIvarList(cls, &count);
+            for (unsigned int i = 0; i < count; i++) {
+                [names addObject:[NSString stringWithFormat:@"%s", ivar_getName(ivars[i])]];
+            }
+            free(ivars);
+            cls = class_getSuperclass(cls);
+        }
+        DYYYVoiceLog(@"评论语音归属未命中，viewmodel=%@ ivars:%@", NSStringFromClass([viewModel class]),
+                     [names componentsJoinedByString:@","]);
+    } @catch (NSException *e) {}
 }
 
 static BOOL DYYY_isOwnVoiceTimeLabel(UILabel *label) {
@@ -113,15 +117,19 @@ static BOOL DYYY_isOwnVoiceTimeLabel(UILabel *label) {
             found = YES;
         }
         // 评论输入框（录音/发送前预览）内：必然是自己的语音
-        if (found && [NSStringFromClass(view.class) containsString:@"CommentInput"]) {
-            return YES;
+        if ([NSStringFromClass(view.class) containsString:@"CommentInput"]) {
+            return found;
+        }
+        // 评论列表 cell：从 viewmodel 定向找归属
+        if (found && [view isKindOfClass:NSClassFromString(@"AWECommentPanelListSwiftImpl.CommentNewCell")]) {
+            id viewModel = DYYY_safeIvarValue(view, "viewmodel");
+            NSInteger state = DYYY_ownerStateFromViewModel(viewModel);
+            if (state == 0) DYYY_logViewModelStructure(viewModel);
+            return state == 1;
         }
         view = view.superview;
     }
-    if (!found) return NO;
-    NSInteger state = DYYY_ownerState(label);
-    if (state == 0) DYYY_logProbeFailure(label);
-    return state == 1;
+    return NO;
 }
 
 %group DYYYCommentVoiceDurationGroup
