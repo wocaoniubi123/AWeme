@@ -29,21 +29,32 @@ static void DYYY_collectObjectIvars(id obj, NSMutableArray *outArray) {
     }
 }
 
-static BOOL DYYY_hasYesBoolProperty(id obj) {
+// 递归探测对象树：0=未知 1=自己的。candidates 用于收集候选字段（日志）。
+static NSInteger DYYY_probeObjectTree(id obj, int depth, NSMutableArray<NSString *> *candidates) {
+    if (depth <= 0 || obj == nil) return 0;
     for (NSString *name in @[@"isSelf", @"isMine", @"isOwner", @"isOwn"]) {
-        if ([obj respondsToSelector:NSSelectorFromString(name)] && [[obj valueForKey:name] boolValue]) {
-            return YES;
+        if ([obj respondsToSelector:NSSelectorFromString(name)]) {
+            id value = [obj valueForKey:name];
+            if (candidates) {
+                [candidates addObject:[NSString stringWithFormat:@"%@.%@=%@", NSStringFromClass([obj class]), name, value]];
+            }
+            if ([value boolValue]) return 1;
         }
     }
-    return NO;
+    NSMutableArray *subObjects = [NSMutableArray array];
+    DYYY_collectObjectIvars(obj, subObjects);
+    for (id sub in subObjects) {
+        if (DYYY_probeObjectTree(sub, depth - 1, candidates)) return 1;
+    }
+    return 0;
 }
 
-// 探测单层视图：1=自己的语音 0=未知。只看该层 ivar 直接持有的 model 对象。
-static NSInteger DYYY_probeOwnerStateInView(UIView *view) {
+// 探测单层视图：1=自己的语音 0=未知。递归该层 ivar 直接持有的 model 对象树。
+static NSInteger DYYY_probeOwnerStateInView(UIView *view, NSMutableArray<NSString *> *candidates) {
     NSMutableArray *objects = [NSMutableArray array];
     DYYY_collectObjectIvars(view, objects);
     for (id obj in objects) {
-        if (DYYY_hasYesBoolProperty(obj)) return 1;
+        if (DYYY_probeObjectTree(obj, 2, candidates)) return 1;
     }
     return 0;
 }
@@ -51,7 +62,7 @@ static NSInteger DYYY_probeOwnerStateInView(UIView *view) {
 static NSInteger DYYY_ownerState(UILabel *label) {
     UIView *view = label;
     for (int i = 0; i < 7 && view; i++) {
-        NSInteger state = DYYY_probeOwnerStateInView(view);
+        NSInteger state = DYYY_probeOwnerStateInView(view, nil);
         if (state) return state;
         view = view.superview;
     }
@@ -85,19 +96,10 @@ static void DYYY_logProbeFailure(UILabel *label) {
     UIView *view = label;
     NSMutableString *report = [NSMutableString string];
     for (int i = 0; i < 7 && view; i++) {
-        [report appendFormat:@"[%d %@ ivars:", i, NSStringFromClass(view.class)];
-        NSMutableArray *names = [NSMutableArray array];
-        Class cls = [view class];
-        while (cls && cls != [NSObject class]) {
-            unsigned int count = 0;
-            Ivar *ivars = class_copyIvarList(cls, &count);
-            for (unsigned int j = 0; j < count; j++) {
-                [names addObject:[NSString stringWithFormat:@"%s", ivar_getName(ivars[j])]];
-            }
-            free(ivars);
-            cls = class_getSuperclass(cls);
-        }
-        [report appendFormat:@"%@]", [names componentsJoinedByString:@","]];
+        NSMutableArray *candidates = [NSMutableArray array];
+        DYYY_probeOwnerStateInView(view, candidates);
+        [report appendFormat:@"[%d %@ isSelf:%@]", i, NSStringFromClass(view.class),
+         candidates.count ? [candidates componentsJoinedByString:@","] : @"(无)"];
         view = view.superview;
     }
     DYYYVoiceLog(@"评论语音归属探测未命中，层级：%@", report);
