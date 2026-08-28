@@ -58,47 +58,26 @@ static NSInteger DYYY_safeIsSelfScore(id obj) {
     return 0;
 }
 
-// 打印对象类名+ivar 结构（每个类只打一次，避免刷屏）。仅用于归属定位。
-static void DYYY_logModelStructure(id obj, NSString *tag) {
-    static NSMutableSet *logged = nil;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ logged = [NSMutableSet set]; });
-    if (!obj) return;
-    NSString *cls = NSStringFromClass([obj class]);
-    if (!cls || [logged containsObject:cls]) return;
-    [logged addObject:cls];
-    @try {
-        NSMutableArray *names = [NSMutableArray array];
-        Class c = [obj class];
-        while (c && c != [NSObject class]) {
-            unsigned int cnt = 0;
-            Ivar *ivars = class_copyIvarList(c, &cnt);
-            for (unsigned int i = 0; i < cnt; i++) {
-                [names addObject:[NSString stringWithFormat:@"%s(%s)",
-                                  ivar_getName(ivars[i]), ivar_getTypeEncoding(ivars[i])]];
-            }
-            free(ivars);
-            c = class_getSuperclass(c);
-        }
-        DYYYVoiceLog(@"%@ class=%@ ivars:%@", tag, cls, [names componentsJoinedByString:@","]);
-    } @catch (NSException *e) {}
-}
-
 // 从 viewmodel 及其常见 model 字段里找归属（仅定向 ivar，异常保护）。
 static NSInteger DYYY_ownerStateFromViewModel(id viewModel) {
     if (!viewModel) return 0;
     if (DYYY_safeIsSelfScore(viewModel)) return 1;
+    NSString *selfUid = DYYYCurrentUserID();
     NSArray *modelKeys = @[@"model", @"commentModel", @"comment", @"dataModel", @"itemModel", @"commentItem", @"awemeModel"];
     for (NSString *key in modelKeys) {
         id model = DYYY_safeIvarValue(viewModel, [key UTF8String]);
         if (!model) continue;
         if (DYYY_safeIsSelfScore(model)) return 1;
-        // AWECommentModel 无 isSelf，归属在评论作者用户模型（_commentAuthor/_author）里
+        // AWECommentModel 无 isSelf，归属用评论作者用户模型的 userID 与当前登录 UID 对比
         for (NSString *uk in @[@"_commentAuthor", @"_author", @"user", @"_user"]) {
             id u = DYYY_safeIvarValue(model, [uk UTF8String]);
             if (!u) continue;
-            DYYY_logModelStructure(u, [NSString stringWithFormat:@"model.%@.%@", key, uk]);
             if (DYYY_safeIsSelfScore(u)) return 1;
+            id authorUid = DYYY_safeIvarValue(u, "_userID");
+            if (selfUid.length > 0 && [authorUid isKindOfClass:[NSString class]] &&
+                authorUid.length > 0 && [authorUid isEqualToString:selfUid]) {
+                return 1;
+            }
         }
     }
     return 0;

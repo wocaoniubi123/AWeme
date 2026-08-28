@@ -2847,3 +2847,44 @@ void DYYYVoiceLog(NSString *format, ...) {
         }
     } @catch (NSException *e) {}
 }
+
+NSString *DYYYCurrentUserID(void) {
+    static NSString *cached = nil;
+    if (cached.length > 0) return cached;
+    NSString *uid = nil;
+    @try {
+        Class imUserCls = NSClassFromString(@"IESIMUserService");
+        if (imUserCls) {
+            id imUser = [[imUserCls alloc] init];
+            id v = [imUser valueForKey:@"currentUserID"];
+            if ([v isKindOfClass:[NSString class]] && [v length] > 0) uid = v;
+        }
+    } @catch (NSException *e) {}
+    if (uid.length == 0) {
+        @try {
+            Class userCls = NSClassFromString(@"AWEUserService");
+            if (userCls) {
+                id svc = [[userCls alloc] init];
+                id v = [svc valueForKey:@"userID"];
+                if (![v isKindOfClass:[NSString class]] || [v length] == 0) {
+                    id cu = [svc valueForKey:@"currentLoginUser"];
+                    if (cu) v = [cu valueForKey:@"userID"];
+                }
+                if ([v isKindOfClass:[NSString class]] && [v length] > 0) uid = v;
+            }
+        } @catch (NSException *e) {}
+    }
+    if (uid.length == 0) {
+        @try {
+            NSUserDefaults *storage = [[NSUserDefaults alloc] initWithSuiteName:@"com.aweme.storage"];
+            id v = [storage objectForKey:@"lastUserID"];
+            if ([v isKindOfClass:[NSString class]] && [v length] > 0) {
+                uid = v;
+            } else if ([v isKindOfClass:[NSNumber class]]) {
+                uid = [v stringValue];
+            }
+        } @catch (NSException *e) {}
+    }
+    if (uid.length > 0) cached = uid;
+    return uid;
+}

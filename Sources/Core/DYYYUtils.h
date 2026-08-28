@@ -281,6 +281,9 @@ id DYYYJSONSafeObject(id _Nullable obj);
 /** DYYY 统一日志：NSLog + 沙盒 Documents/DYYYShare.log 双通道，全程异常保护。 */
 void DYYYVoiceLog(NSString *_Nullable format, ...);
 
+/** 获取当前登录用户 UID（多级 fallback + 缓存，全程异常保护），失败返回 nil。 */
+NSString *_Nullable DYYYCurrentUserID(void);
+
 #ifdef __cplusplus
 }
 #endif
