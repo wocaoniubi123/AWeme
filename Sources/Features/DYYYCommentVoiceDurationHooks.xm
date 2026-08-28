@@ -104,14 +104,17 @@ static void DYYY_logProbeFailure(UILabel *label) {
 }
 
 static BOOL DYYY_isOwnVoiceTimeLabel(UILabel *label) {
-    UIView *contentView = label.superview;
+    UIView *view = label.superview;
     BOOL found = NO;
-    for (int i = 0; i < 3 && contentView; i++) {
-        if ([contentView isKindOfClass:NSClassFromString(@"AWECommentAudioContentView")]) {
+    for (int i = 0; i < 8 && view; i++) {
+        if ([view isKindOfClass:NSClassFromString(@"AWECommentAudioContentView")]) {
             found = YES;
-            break;
         }
-        contentView = contentView.superview;
+        // 评论输入框（录音/发送前预览）内：必然是自己的语音
+        if (found && [NSStringFromClass(view.class) containsString:@"CommentInput"]) {
+            return YES;
+        }
+        view = view.superview;
     }
     if (!found) return NO;
     NSInteger state = DYYY_ownerState(label);
