@@ -75,7 +75,7 @@ static NSInteger DYYY_ownerStateFromViewModel(id viewModel) {
             if (DYYY_safeIsSelfScore(u)) return 1;
             id authorUid = DYYY_safeIvarValue(u, "_userID");
             if (selfUid.length > 0 && [authorUid isKindOfClass:[NSString class]] &&
-                authorUid.length > 0 && [authorUid isEqualToString:selfUid]) {
+                [authorUid length] > 0 && [authorUid isEqualToString:selfUid]) {
                 return 1;
             }
         }
