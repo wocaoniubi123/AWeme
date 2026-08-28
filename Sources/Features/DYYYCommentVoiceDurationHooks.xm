@@ -68,12 +68,39 @@ static BOOL DYYY_safeIvarBool(id obj, const char *name) {
 static NSInteger DYYY_safeIsSelfScore(id obj) {
     if (!obj) return 0;
     for (NSString *name in @[@"isSelf", @"isMine", @"isOwner", @"isOwn",
+                             @"isMyComment", @"isSelfComment", @"isOwnComment", @"isMy",
                              @"_isSelf", @"_isMine", @"_isOwner", @"_isOwn"]) {
         if (DYYY_safeIvarBool(obj, name.UTF8String)) return 1;
         id v = DYYY_safeIvarValue(obj, name.UTF8String);
         if (v && [v boolValue]) return 1;
     }
     return 0;
+}
+
+// 打印对象类名+ivar 结构（每个类只打一次，避免刷屏）。仅用于归属定位。
+static void DYYY_logModelStructure(id obj, NSString *tag) {
+    static NSMutableSet *logged = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ logged = [NSMutableSet set]; });
+    if (!obj) return;
+    NSString *cls = NSStringFromClass([obj class]);
+    if (!cls || [logged containsObject:cls]) return;
+    [logged addObject:cls];
+    @try {
+        NSMutableArray *names = [NSMutableArray array];
+        Class c = [obj class];
+        while (c && c != [NSObject class]) {
+            unsigned int cnt = 0;
+            Ivar *ivars = class_copyIvarList(c, &cnt);
+            for (unsigned int i = 0; i < cnt; i++) {
+                [names addObject:[NSString stringWithFormat:@"%s(%s)",
+                                  ivar_getName(ivars[i]), ivar_getTypeEncoding(ivars[i])]];
+            }
+            free(ivars);
+            c = class_getSuperclass(c);
+        }
+        DYYYVoiceLog(@"%@ class=%@ ivars:%@", tag, cls, [names componentsJoinedByString:@","]);
+    } @catch (NSException *e) {}
 }
 
 // 从 viewmodel 及其常见 model 字段里找归属（仅定向 ivar，异常保护）。
@@ -83,6 +110,7 @@ static NSInteger DYYY_ownerStateFromViewModel(id viewModel) {
     NSArray *modelKeys = @[@"model", @"commentModel", @"comment", @"dataModel", @"itemModel", @"commentItem", @"awemeModel"];
     for (NSString *key in modelKeys) {
         id model = DYYY_safeIvarValue(viewModel, [key UTF8String]);
+        if (model) DYYY_logModelStructure(model, [NSString stringWithFormat:@"viewmodel.%@", key]);
         if (DYYY_safeIsSelfScore(model)) return 1;
     }
     return 0;
