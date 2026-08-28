@@ -238,7 +238,6 @@ static NSString *const kDYYYAMFriendsUpdatedNotification = @"DYYYAMFriendsUpdate
 static NSString *const kDYYYSparkMessageListChangedNotification = @"DYYYSparkMessageListChangedNotification";
 
 // 快捷分享（分享面板一键转发）：前向声明（定义在文件末尾 hook 段）
-static void DYYYShareLog(NSString *format, ...);
 static void DYYYQuickShareInstallButton(id titleComponent);
 static NSInteger const kDYYYQuickShareButtonTag = 232324;
 static __weak UIButton *gDYYYQuickShareButton = nil; // 已安装按钮（点击时定位分享面板）
@@ -973,7 +972,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         Class reqCls = %c(IESIMShareSendMessageRequest);
         Class senderCls = %c(IESIMShareAndForwardMessageSender);
         if (!reqCls || !senderCls) {
-            DYYYShareLog(@"[DYYY] 快捷分享：IM 组件不可用");
+            DYYYVoiceLog(@"[DYYY] 快捷分享：IM 组件不可用");
             [DYYYUtils showToast:@"IM 组件不可用"];
             return;
         }
@@ -1000,7 +999,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         if (shareList.count == 0) {
             // 一个真实模型都没有：说明本进程还没加载过联系人模型，需要先打开一次转发/私信界面
             [DYYYUtils showToast:@"请先打开一次抖音转发界面后再试"];
-            DYYYShareLog(@"[DYYY] 无可用真实模型（缓存 %lu 个 uid），跳过 %lu 位",
+            DYYYVoiceLog(@"[DYYY] 无可用真实模型（缓存 %lu 个 uid），跳过 %lu 位",
                          (unsigned long)gDYYYRealShareModels.count, (unsigned long)skippedUids.count);
             return;
         }
@@ -1020,12 +1019,12 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             shareImpl = [[implCls alloc] init];
             if ([shareImpl respondsToSelector:@selector(setShareContext:)]) {
                 [shareImpl setShareContext:gDYYYQuickShareContext];
-                DYYYShareLog(@"[DYYY] shareImpl 使用当前上下文构造（当前视频）");
+                DYYYVoiceLog(@"[DYYY] shareImpl 使用当前上下文构造（当前视频）");
             }
         }
         if (!shareImpl && gDYYYRealShareImpl) {
             shareImpl = gDYYYRealShareImpl;
-            DYYYShareLog(@"[DYYY] shareImpl 回退用缓存（可能绑定旧视频）");
+            DYYYVoiceLog(@"[DYYY] shareImpl 回退用缓存（可能绑定旧视频）");
         }
         if (shareImpl) {
             // 屏蔽抖音分享完成后的「已分享给 XX 等用户」提示（仅快捷分享生效，手动分享不受影响）
@@ -1039,7 +1038,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         gDYYYActiveShareRequest = req;
         gDYYYActiveShareSender = sender;
         gDYYYActiveShareList = shareList;
-        DYYYShareLog(@"[DYYY] 一键分享 %lu 位（全部真实模型），跳过无缓存 %lu 位，缓存总数 %lu",
+        DYYYVoiceLog(@"[DYYY] 一键分享 %lu 位（全部真实模型），跳过无缓存 %lu 位，缓存总数 %lu",
                      (unsigned long)shareList.count,
                      (unsigned long)skippedUids.count,
                      (unsigned long)gDYYYRealShareModels.count);
@@ -1051,7 +1050,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             dispatch_async(dispatch_get_main_queue(), ^{
                 NSUInteger cnt = [gDYYYActiveShareList isKindOfClass:[NSArray class]] ? [gDYYYActiveShareList count] : 0;
                 [DYYYUtils showToastShort:[NSString stringWithFormat:@"已分享给 %lu 位好友", (unsigned long)cnt]];
-                DYYYShareLog(@"[DYYY] 分享流程完成（回调触发，以私信实际收到为准）");
+                DYYYVoiceLog(@"[DYYY] 分享流程完成（回调触发，以私信实际收到为准）");
                 // 分享成功：自动关闭分享面板
                 id panel = gDYYYQuickSharePanelVC;
                 if (panel) {
@@ -1066,7 +1065,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                             [panel dismissViewControllerAnimated:YES completion:nil];
                         }
                     } @catch (NSException *e) {
-                        DYYYShareLog(@"[DYYY] 自动关闭面板异常: %@", e);
+                        DYYYVoiceLog(@"[DYYY] 自动关闭面板异常: %@", e);
                     }
                 }
                 gDYYYActiveShareRequest = nil;
@@ -1076,7 +1075,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         }];
         // 不再显示「正在分享给 N 位」提示（用户要求：点击后静默发送，只保留结果提示）
     } @catch (NSException *e) {
-        DYYYShareLog(@"[DYYY] 快捷分享点击异常: %@", e);
+        DYYYVoiceLog(@"[DYYY] 快捷分享点击异常: %@", e);
         [DYYYUtils showToast:@"分享异常，请重试"];
     }
 }
@@ -1122,7 +1121,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             if (!silent) {
                 [DYYYUtils showToast:@"当前处于禁止发送时间段，已停止发送"];
             }
-            DYYYShareLog(@"[DYYY] 续火花发送：当前处于禁止发送时间段，已停止发送");
+            DYYYVoiceLog(@"[DYYY] 续火花发送：当前处于禁止发送时间段，已停止发送");
             return;
         }
 
@@ -1140,7 +1139,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             if (!silent) {
                 [DYYYUtils showToast:@"无法获取当前登录账号\n请确认已登录抖音后重试"];
             }
-            DYYYShareLog(@"[DYYY] 续火花发送：DYYYAMSelfUid 全部途径获取失败");
+            DYYYVoiceLog(@"[DYYY] 续火花发送：DYYYAMSelfUid 全部途径获取失败");
             return;
         }
 
@@ -1148,7 +1147,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         Class textMsgCls = %c(AWEIMTextMessage);
         Class senderCls = %c(IESIMMessageSender);
         if (!modelCls || !textMsgCls || !senderCls) {
-            DYYYShareLog(@"[DYYY] 续火花发送：IM 组件不可用 model=%@ textMsg=%@ sender=%@",
+            DYYYVoiceLog(@"[DYYY] 续火花发送：IM 组件不可用 model=%@ textMsg=%@ sender=%@",
                          NSStringFromClass(modelCls), NSStringFromClass(textMsgCls), NSStringFromClass(senderCls));
             if (!silent) {
                 [DYYYUtils showToast:@"IM 组件不可用"];
@@ -1168,14 +1167,14 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                     [sender performSelector:NSSelectorFromString(@"p_fillPropertyFromCurrentSDKIfNecessary")];
 #pragma clang diagnostic pop
                 } @catch (NSException *e) {
-                    DYYYShareLog(@"[DYYY] 续火花发送：sender 填充 SDK 属性异常（忽略继续）: %@", e);
+                    DYYYVoiceLog(@"[DYYY] 续火花发送：sender 填充 SDK 属性异常（忽略继续）: %@", e);
                 }
             }
             if (!sender) {
                 if (!silent) {
                     [DYYYUtils showToast:@"IM 发送器初始化失败"];
                 }
-                DYYYShareLog(@"[DYYY] 续火花发送：sender 创建失败");
+                DYYYVoiceLog(@"[DYYY] 续火花发送：sender 创建失败");
                 return;
             }
         }
@@ -1201,7 +1200,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
             // 该好友今日已发送过则跳过（隔天 0 点后可继续）
             if ([DYYYAutoMessageManager hasSentSparkTodayForFriend:uid]) {
-                DYYYShareLog(@"[DYYY] 续火花发送：好友 %@(%@) 今日已发送，跳过", f[@"nickname"], uid);
+                DYYYVoiceLog(@"[DYYY] 续火花发送：好友 %@(%@) 今日已发送，跳过", f[@"nickname"], uid);
                 [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"今日已发送", @"statusColor" : skippedColor}];
                 continue;
             }
@@ -1218,7 +1217,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                     @try {
                         [textMsg setValue:text forKey:@"contentText"];
                     } @catch (NSException *e) {
-                        DYYYShareLog(@"[DYYY] 续火花发送：AWEIMTextMessage 写文本失败 %@", e);
+                        DYYYVoiceLog(@"[DYYY] 续火花发送：AWEIMTextMessage 写文本失败 %@", e);
                     }
                 }
 
@@ -1240,7 +1239,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 @try { [model setValue:contentDict forKey:@"messageContentDict"]; } @catch (NSException *e) {}
                 @try { [model setValue:textMsg forKey:@"originSendMessage"]; } @catch (NSException *e) {}
 
-                DYYYShareLog(@"[DYYY] 续火花发送：发送「%@」给 %@(%@) convId=%@", text, nickname, uid, convId);
+                DYYYVoiceLog(@"[DYYY] 续火花发送：发送「%@」给 %@(%@) convId=%@", text, nickname, uid, convId);
                 // sendMessage: 头文件无声明，用 performSelector 调用（pragma 忽略 ARC 泄漏警告）
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
@@ -1255,7 +1254,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             } @catch (NSException *e) {
                 [failNames addObject:nickname];
                 [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"发送失败", @"statusColor" : failColor}];
-                DYYYShareLog(@"[DYYY] 续火花发送：好友 %@ 发送异常: %@", nickname, e);
+                DYYYVoiceLog(@"[DYYY] 续火花发送：好友 %@ 发送异常: %@", nickname, e);
             }
         }
 
@@ -1280,7 +1279,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             // 全部因「今日已发送」跳过：自动发送时不提示
         }
     } @catch (NSException *e) {
-        DYYYShareLog(@"[DYYY] 续火花发送异常: %@", e);
+        DYYYVoiceLog(@"[DYYY] 续火花发送异常: %@", e);
         if (!silent) {
             [DYYYUtils showToastShort:@"发送异常，请重试"];
         }
@@ -2326,31 +2325,6 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
 #pragma mark - 快捷分享（分享面板一键转发）
 
-// 日志（临时恢复用于真机校准文字发送链路）：NSLog + 沙盒 Documents/DYYYShare.log 双通道。
-// 已按用户要求注释掉日志写出（NSLog + 写文件），后续新功能调试时取消注释恢复。
-static void DYYYShareLog(NSString *format, ...) {
-    (void)format;
-    /*
-    @try {
-        va_list args;
-        va_start(args, format);
-        NSString *msg = [[NSString alloc] initWithFormat:format arguments:args];
-        va_end(args);
-        NSLog(@"[DYYY] %@", msg);
-        NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/DYYYShare.log"];
-        NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [NSDate date], msg];
-        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
-        if (!fh) {
-            [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        } else {
-            [fh seekToEndOfFile];
-            [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
-            [fh closeFile];
-        }
-    } @catch (NSException *e) {}
-    */
-}
-
 // 快捷分享按钮样式：按抖音主题（isDarkMode）设置文字/边框/背景颜色，主题切换后可重刷
 static void DYYYQuickShareStyleButton(UIButton *btn) {
     BOOL dark = [DYYYUtils isDarkMode];
@@ -2438,7 +2412,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
                 DYYYQuickShareStyleButton(b);
             }
         }];
-        DYYYShareLog(@"[DYYY] 快捷分享按钮已安装 x=%.1f container=%@ closeBtn.frame=%@",
+        DYYYVoiceLog(@"[DYYY] 快捷分享按钮已安装 x=%.1f container=%@ closeBtn.frame=%@",
                      btnX, NSStringFromClass([container class]), NSStringFromCGRect(closeBtn.frame));
         // 贴右占位安装后，等 closeBtn 布局完成校正位置（existing 分支刷新 X）
         if (usedRightPlaceholder) {
@@ -2450,7 +2424,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
             });
         }
     } @catch (NSException *e) {
-        DYYYShareLog(@"[DYYY] 快捷分享按钮安装异常: %@", e);
+        DYYYVoiceLog(@"[DYYY] 快捷分享按钮安装异常: %@", e);
     }
 }
 
@@ -2459,10 +2433,10 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 - (UIView *)componentView {
     UIView *v = %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 标题组件 componentView 回调，安装按钮");
+        DYYYVoiceLog(@"[DYYY] 标题组件 componentView 回调，安装按钮");
         DYYYQuickShareInstallButton(self);
     } @catch (NSException *e) {
-        DYYYShareLog(@"[DYYY] 安装按钮异常: %@", e);
+        DYYYVoiceLog(@"[DYYY] 安装按钮异常: %@", e);
     }
     return v;
 }
@@ -2486,12 +2460,12 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
                 }
                 if (uids.count > 0) {
                     [context setDefaultSelectUserIDs:uids];
-                    DYYYShareLog(@"[DYYY] 已注入默认勾选 %ld 位互关好友", (long)uids.count);
+                    DYYYVoiceLog(@"[DYYY] 已注入默认勾选 %ld 位互关好友", (long)uids.count);
                 }
             }
         }
     } @catch (NSException *e) {
-        DYYYShareLog(@"[DYYY] 注入默认勾选异常: %@", e);
+        DYYYVoiceLog(@"[DYYY] 注入默认勾选异常: %@", e);
     }
     return obj;
 }
@@ -2522,7 +2496,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
                     }
                 }
             }
-            DYYYShareLog(@"[DYYY] 学习: toSessionID=%@ toUserID=%@ secUserID=%@ type=%lld",
+            DYYYVoiceLog(@"[DYYY] 学习: toSessionID=%@ toUserID=%@ secUserID=%@ type=%lld",
                          (self.toSessionID ?: @""), tid, (self.secUserID ?: @""), (long long)self.type);
         }
     } @catch (NSException *e) {
@@ -2538,7 +2512,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
     %orig;
     @try {
         id first = [list isKindOfClass:[NSArray class]] && list.count > 0 ? list[0] : nil;
-        DYYYShareLog(@"[DYYY] 学习request: setShareList count=%lu 元素类=%@",
+        DYYYVoiceLog(@"[DYYY] 学习request: setShareList count=%lu 元素类=%@",
                      (unsigned long)([list isKindOfClass:[NSArray class]] ? list.count : 0),
                      (first ? NSStringFromClass([first class]) : @"(空)"));
     } @catch (NSException *e) {}
@@ -2546,7 +2520,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 - (void)setConversationID:(NSString *)cid {
     %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 学习request: setConversationID=%@", (cid ?: @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习request: setConversationID=%@", (cid ?: @"(nil)"));
     } @catch (NSException *e) {}
 }
 - (void)setShareImpl:(id)impl {
@@ -2554,9 +2528,9 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
     @try {
         if (impl) {
             gDYYYRealShareImpl = impl;  // 缓存抖音真实 shareImpl（一键分享复用，格式 100% 正确）
-            DYYYShareLog(@"[DYYY] 学习request: setShareImpl=%@（已缓存复用）", NSStringFromClass([impl class]));
+            DYYYVoiceLog(@"[DYYY] 学习request: setShareImpl=%@（已缓存复用）", NSStringFromClass([impl class]));
         } else {
-            DYYYShareLog(@"[DYYY] 学习request: setShareImpl=(nil)");
+            DYYYVoiceLog(@"[DYYY] 学习request: setShareImpl=(nil)");
         }
     } @catch (NSException *e) {}
 }
@@ -2566,30 +2540,30 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
         if ([containers isKindOfClass:[NSArray class]] && containers.count > 0) {
             gDYYYRealContainers = containers;  // 缓存抖音真实 containers（一键分享复用）
             id first = containers[0];
-            DYYYShareLog(@"[DYYY] 学习request: setContainers count=%lu 元素类=%@（已缓存复用）",
+            DYYYVoiceLog(@"[DYYY] 学习request: setContainers count=%lu 元素类=%@（已缓存复用）",
                          (unsigned long)containers.count,
                          (first ? NSStringFromClass([first class]) : @"(空)"));
         } else {
-            DYYYShareLog(@"[DYYY] 学习request: setContainers count=0");
+            DYYYVoiceLog(@"[DYYY] 学习request: setContainers count=0");
         }
     } @catch (NSException *e) {}
 }
 - (void)setIsLastSend:(BOOL)v {
     %orig;
-    DYYYShareLog(@"[DYYY] 学习request: setIsLastSend=%d", v);
+    DYYYVoiceLog(@"[DYYY] 学习request: setIsLastSend=%d", v);
 }
 - (void)setIsLastTarget:(BOOL)v {
     %orig;
-    DYYYShareLog(@"[DYYY] 学习request: setIsLastTarget=%d", v);
+    DYYYVoiceLog(@"[DYYY] 学习request: setIsLastTarget=%d", v);
 }
 - (void)setIsReusedMsg:(BOOL)v {
     %orig;
-    DYYYShareLog(@"[DYYY] 学习request: setIsReusedMsg=%d", v);
+    DYYYVoiceLog(@"[DYYY] 学习request: setIsReusedMsg=%d", v);
 }
 - (void)setMessageID:(NSString *)mid {
     %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 学习request: setMessageID=%@", (mid ?: @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习request: setMessageID=%@", (mid ?: @"(nil)"));
     } @catch (NSException *e) {}
 }
 %end
@@ -2737,7 +2711,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 - (id)initWithConversationId:(NSString *)cid {
     id obj = %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 学习私信: initWithConversationId=%@", (cid ?: @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信: initWithConversationId=%@", (cid ?: @"(nil)"));
         // 顺带提取 selfUid（会话 ID 格式 0:1:<对方>:<自己>，第 4 段是自己）
         if ([cid isKindOfClass:[NSString class]] && cid.length > 0 && !gDYYYSelfUid) {
             NSArray *parts = [cid componentsSeparatedByString:@":"];
@@ -2754,18 +2728,18 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 - (void)setMessageType:(long long)t {
     %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 学习私信: setMessageType=%lld", (long long)t);
+        DYYYVoiceLog(@"[DYYY] 学习私信: setMessageType=%lld", (long long)t);
     } @catch (NSException *e) {}
 }
 - (void)setMessageContentDict:(NSDictionary *)d {
     %orig;
     @try {
         NSArray *keys = [d isKindOfClass:[NSDictionary class]] ? [d allKeys] : @[];
-        DYYYShareLog(@"[DYYY] 学习私信: setMessageContentDict keys=%@", keys);
+        DYYYVoiceLog(@"[DYYY] 学习私信: setMessageContentDict keys=%@", keys);
         if ([d isKindOfClass:[NSDictionary class]]) {
             for (id k in keys) {
                 id v = d[k];
-                DYYYShareLog(@"[DYYY] 学习私信:   contentDict[%@]=%@ (%@)", k, v, NSStringFromClass([v class]));
+                DYYYVoiceLog(@"[DYYY] 学习私信:   contentDict[%@]=%@ (%@)", k, v, NSStringFromClass([v class]));
             }
         }
     } @catch (NSException *e) {}
@@ -2773,25 +2747,25 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 - (void)setConversationId:(NSString *)cid {
     %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 学习私信: setConversationId=%@", (cid ?: @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信: setConversationId=%@", (cid ?: @"(nil)"));
     } @catch (NSException *e) {}
 }
 - (void)setOriginSendMessage:(id)msg {
     %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 学习私信: setOriginSendMessage=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信: setOriginSendMessage=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
     } @catch (NSException *e) {}
 }
 - (void)setLocalExt:(NSDictionary *)d {
     %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 学习私信: setLocalExt keys=%@", ([d isKindOfClass:[NSDictionary class]] ? [d allKeys] : @[]));
+        DYYYVoiceLog(@"[DYYY] 学习私信: setLocalExt keys=%@", ([d isKindOfClass:[NSDictionary class]] ? [d allKeys] : @[]));
     } @catch (NSException *e) {}
 }
 - (void)setSyncedExt:(NSDictionary *)d {
     %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 学习私信: setSyncedExt keys=%@", ([d isKindOfClass:[NSDictionary class]] ? [d allKeys] : @[]));
+        DYYYVoiceLog(@"[DYYY] 学习私信: setSyncedExt keys=%@", ([d isKindOfClass:[NSDictionary class]] ? [d allKeys] : @[]));
     } @catch (NSException *e) {}
 }
 %end
@@ -2803,13 +2777,13 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
     gDYYYRealMessageSender = self;  // 缓存抖音真实发送器实例（发送测试优先复用）
     id r = %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 学习私信: sendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信: sendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
         id cd = [msg valueForKey:@"messageContentDict"];
-        DYYYShareLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
         id mt = [msg valueForKey:@"messageType"];
-        DYYYShareLog(@"[DYYY] 学习私信:   msg.messageType=%@", (mt ?: @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信:   msg.messageType=%@", (mt ?: @"(nil)"));
         id cid = [msg valueForKey:@"conversationId"];
-        DYYYShareLog(@"[DYYY] 学习私信:   msg.conversationId=%@", (cid ?: @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信:   msg.conversationId=%@", (cid ?: @"(nil)"));
     } @catch (NSException *e) {}
     return r;
 }
@@ -2817,13 +2791,13 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
     gDYYYRealMessageSender = self;  // 缓存抖音真实发送器实例（发送测试优先复用）
     %orig;
     @try {
-        DYYYShareLog(@"[DYYY] 学习私信: asyncSendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信: asyncSendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
         id cd = [msg valueForKey:@"messageContentDict"];
-        DYYYShareLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
         id mt = [msg valueForKey:@"messageType"];
-        DYYYShareLog(@"[DYYY] 学习私信:   msg.messageType=%@", (mt ?: @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信:   msg.messageType=%@", (mt ?: @"(nil)"));
         id cid = [msg valueForKey:@"conversationId"];
-        DYYYShareLog(@"[DYYY] 学习私信:   msg.conversationId=%@", (cid ?: @"(nil)"));
+        DYYYVoiceLog(@"[DYYY] 学习私信:   msg.conversationId=%@", (cid ?: @"(nil)"));
     } @catch (NSException *e) {}
 }
 %end
@@ -2836,7 +2810,7 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
     @try {
         if (shareContext) {
             gDYYYQuickShareContext = shareContext;  // 当前视频的分享上下文（含 aweme）
-            DYYYShareLog(@"[DYYY] 已记录当前分享上下文");
+            DYYYVoiceLog(@"[DYYY] 已记录当前分享上下文");
         }
         gDYYYQuickSharePanelVC = obj;
     } @catch (NSException *e) {}

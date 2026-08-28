@@ -2827,3 +2827,23 @@ id DYYYJSONSafeObject(id obj) {
     }
     return [obj description];
 }
+
+void DYYYVoiceLog(NSString *format, ...) {
+    @try {
+        va_list args;
+        va_start(args, format);
+        NSString *msg = [[NSString alloc] initWithFormat:format arguments:args];
+        va_end(args);
+        NSLog(@"[DYYY] %@", msg);
+        NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/DYYYShare.log"];
+        NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [NSDate date], msg];
+        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
+        if (!fh) {
+            [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        } else {
+            [fh seekToEndOfFile];
+            [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
+            [fh closeFile];
+        }
+    } @catch (NSException *e) {}
+}

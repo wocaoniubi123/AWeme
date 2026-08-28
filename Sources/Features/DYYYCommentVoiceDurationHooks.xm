@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import "DYYYUtils.h"
 
 // 评论区语音秒数：双层实现。
 // 1) hook 录音器 currentTime：在时长源头伪造，消息携带的 duration 即为配置值，
@@ -10,26 +11,6 @@
 
 static NSInteger DYYY_voiceDurationValue(void) {
     return [NSUserDefaults.standardUserDefaults integerForKey:@"DYYYCommentVoiceDuration"];
-}
-
-static void DYYYVoiceLog(NSString *format, ...) {
-    @try {
-        va_list args;
-        va_start(args, format);
-        NSString *msg = [[NSString alloc] initWithFormat:format arguments:args];
-        va_end(args);
-        NSLog(@"[DYYY] %@", msg);
-        NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/DYYYShare.log"];
-        NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [NSDate date], msg];
-        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
-        if (!fh) {
-            [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        } else {
-            [fh seekToEndOfFile];
-            [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
-            [fh closeFile];
-        }
-    } @catch (NSException *e) {}
 }
 
 // 安全读取对象指定名 ivar（异常保护，失败返回 nil）。

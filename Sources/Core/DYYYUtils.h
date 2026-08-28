@@ -278,6 +278,9 @@ void applyTopBarTransparency(UIView *_Nullable topBar);
 /** 递归将任意对象转换为 JSON 可序列化对象 */
 id DYYYJSONSafeObject(id _Nullable obj);
 
+/** DYYY 统一日志：NSLog + 沙盒 Documents/DYYYShare.log 双通道，全程异常保护。 */
+void DYYYVoiceLog(NSString *_Nullable format, ...);
+
 #ifdef __cplusplus
 }
 #endif
