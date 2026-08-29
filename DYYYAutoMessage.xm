@@ -236,6 +236,8 @@ static void DYYYAMRecordSparkMessage(NSString *uid, NSString *text) {
 static NSString *const kDYYYAMFriendsUpdatedNotification = @"DYYYAMFriendsUpdatedNotification";
 // 续火花消息列表变化后广播（设置页刷新"已存 N 条"数量显示）
 static NSString *const kDYYYSparkMessageListChangedNotification = @"DYYYSparkMessageListChangedNotification";
+// 好友选择弹窗保存后广播（设置页立即刷新对应按钮的"已选 X 人"显示）
+static NSString *const kDYYYAMFriendSelectionChangedNotification = @"DYYYAMFriendSelectionChangedNotification";
 
 // 快捷分享（分享面板一键转发）：前向声明（定义在文件末尾 hook 段）
 static void DYYYShareLog(NSString *format, ...);
@@ -1200,7 +1202,9 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             NSString *text = DYYYAMRandomSparkMessage(uid);
 
             // 该好友今日已发送过则跳过（隔天 0 点后可继续）
-            if ([DYYYAutoMessageManager hasSentSparkTodayForFriend:uid]) {
+            // 发送测试时若启用「禁用已发送判断」开关则跳过此判断（便于重复发送验证）；自动发送不受影响
+            BOOL skipTodayCheck = !silent && [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYAutoSparkSkipTodayCheck"];
+            if (!skipTodayCheck && [DYYYAutoMessageManager hasSentSparkTodayForFriend:uid]) {
                 DYYYShareLog(@"[DYYY] 续火花发送：好友 %@(%@) 今日已发送，跳过", f[@"nickname"], uid);
                 [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"今日已发送", @"statusColor" : skippedColor}];
                 continue;
@@ -1510,15 +1514,12 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                                                  name:kDYYYAMFriendsUpdatedNotification
                                                object:nil];
     [self reloadFriends];
-    // 打开弹窗即自动拉取互关好友（Manager 内部仅触发一次，安全无崩溃）
+    // 打开弹窗即自动拉取互关好友（Manager 内部仅触发一次，安全无崩溃；不提示已刷新列表）
     [DYYYAutoMessageManager autoFetchFriendsWithCompletion:^(NSInteger added) {
         dispatch_async(dispatch_get_main_queue(), ^{
             // 仅当弹窗仍可见时才刷新，避免对已关闭的 VC 操作
             if (self.isViewLoaded && self.view.window) {
                 [self reloadFriends];
-                if (added > 0) {
-                    [DYYYUtils showToast:[NSString stringWithFormat:@"已自动获取 %ld 位互关好友", (long)added]];
-                }
             }
         });
     }];
@@ -1573,6 +1574,10 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     [defaults setObject:[selected copy] forKey:saveKey];
     [defaults synchronize];
     [self updateCountLabel];
+    // 通知设置页立即刷新对应按钮的「已选 X 人」显示
+    [[NSNotificationCenter defaultCenter] postNotificationName:kDYYYAMFriendSelectionChangedNotification
+                                                        object:self
+                                                      userInfo:@{@"saveKey" : (saveKey ?: @"")}];
     [DYYYUtils showToastShort:[NSString stringWithFormat:@"已保存 %lu 位好友", (unsigned long)selected.count]];
     // 保存后立即关闭弹窗（用户需求：选择完直接返回）
     [self dismissViewControllerAnimated:YES completion:nil];

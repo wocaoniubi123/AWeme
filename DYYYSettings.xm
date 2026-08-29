@@ -6053,6 +6053,19 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       manageFriendsItem.detail = [NSString stringWithFormat:@"已选 %ld 人", (long)savedAutoMsgCount];
       [manageFriendsItem refreshCell];
       manageFriendsItem.cellTappedBlock = ^{
+        // 弹窗保存后立即刷新「已选 X 人」（一次性监听，触发后移除）
+        __block id mgrObs = nil;
+        mgrObs = [[NSNotificationCenter defaultCenter] addObserverForName:@"DYYYAMFriendSelectionChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+          if ([[note.userInfo objectForKey:@"saveKey"] isEqualToString:@"DYYYAutoMessageFriends"]) {
+            NSArray *saved = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoMessageFriends"];
+            NSInteger cnt = [saved isKindOfClass:[NSArray class]] ? saved.count : 0;
+            manageFriendsItem.detail = [NSString stringWithFormat:@"已选 %ld 人", (long)cnt];
+            [manageFriendsItem refreshCell];
+          }
+          if (mgrObs) {
+            [[NSNotificationCenter defaultCenter] removeObserver:mgrObs];
+          }
+        }];
         [DYYYAutoMessageManager presentFriendPicker];
       };
       [autoMessageItems addObject:manageFriendsItem];
@@ -6108,6 +6121,19 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       sparkFriendsItem.detail = [NSString stringWithFormat:@"已选 %ld 人", (long)savedSparkCount];
       [sparkFriendsItem refreshCell];
       sparkFriendsItem.cellTappedBlock = ^{
+        // 弹窗保存后立即刷新「已选 X 人」（一次性监听，触发后移除）
+        __block id sparkObs = nil;
+        sparkObs = [[NSNotificationCenter defaultCenter] addObserverForName:@"DYYYAMFriendSelectionChangedNotification" object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+          if ([[note.userInfo objectForKey:@"saveKey"] isEqualToString:@"DYYYAutoSparkFriends"]) {
+            NSArray *saved = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYAutoSparkFriends"];
+            NSInteger cnt = [saved isKindOfClass:[NSArray class]] ? saved.count : 0;
+            sparkFriendsItem.detail = [NSString stringWithFormat:@"已选 %ld 人", (long)cnt];
+            [sparkFriendsItem refreshCell];
+          }
+          if (sparkObs) {
+            [[NSNotificationCenter defaultCenter] removeObserver:sparkObs];
+          }
+        }];
         [DYYYAutoMessageManager presentSparkFriendPicker];
       };
       [sparkItems addObject:sparkFriendsItem];
@@ -6203,6 +6229,20 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
         [DYYYAutoMessageManager presentMessageListPicker];
       };
       [sparkItems addObject:sparkMsgItem];
+
+      // 禁用已发送判断：勾选后「发送测试」跳过今日已发送判断（重复发送验证用）
+      // 开关关闭时由依赖规则置灰禁用（同上其它子项）
+      AWESettingItemModel *sparkSkipTodayItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYAutoSparkSkipTodayCheck",
+              @"title" : @"禁用已发送判断",
+              @"subTitle" : @"开启后发送测试跳过今日已发送判断",
+              @"detail" : @"",
+              @"imageName" : @"ic_msg_outlined_20",
+              @"cellType" : @37
+          }];
+      sparkSkipTodayItem.isEnable = YES;
+      [sparkItems addObject:sparkSkipTodayItem];
 
       // 发送测试：将编辑框内容发送给所选【全部】续火花好友（验证发送链路）
       // 开关关闭时由依赖规则置灰禁用

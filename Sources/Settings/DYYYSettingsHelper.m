@@ -76,8 +76,8 @@
               @"DYYYEnableHighFPS" : @[ @"DYYYShowFPSOverlay" ],
               // 快捷分享：开关开启时「选择快捷分享好友」可用
               @"DYYYQuickShareEnabled" : @[ @"DYYYAutoMessageFriendsManage" ],
-              // 自动续火花：开关开启时「选择续火花好友 / 禁止发送时间段 / 发送消息内容 / 发送测试 / 发送成功提示」可用
-              @"DYYYSparkEnabled" : @[ @"DYYYAutoSparkFriendsManage", @"DYYYAutoSparkForbiddenTimeSlots", @"DYYYAutoSparkMessage", @"DYYYAutoSparkSendTest", @"DYYYAutoSparkSendResultToast" ],
+              // 自动续火花：开关开启时「选择续火花好友 / 禁止发送时间段 / 发送消息内容 / 发送测试 / 禁用已发送判断 / 发送成功提示」可用
+              @"DYYYSparkEnabled" : @[ @"DYYYAutoSparkFriendsManage", @"DYYYAutoSparkForbiddenTimeSlots", @"DYYYAutoSparkMessage", @"DYYYAutoSparkSendTest", @"DYYYAutoSparkSendResultToast", @"DYYYAutoSparkSkipTodayCheck" ],
           },
 
           // ===== 条件依赖配置 =====
