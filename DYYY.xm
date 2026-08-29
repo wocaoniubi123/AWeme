@@ -43,7 +43,6 @@
 #import "DYYYHookManager.h"
 #import "DYYYMiniProgramRewardBypass.h"
 #import "DYYYPrivacyRecordUploadGuard.h"
-#import "DYYYSettingViewController.h"
 #import "DYYYSettingsHelper.h"
 #import "DYYYToast.h"
 #import "DYYYUtils.h"
@@ -4974,74 +4973,20 @@ static void DYYYInstallCalloutGesture(UIWindow *window) {
     }
     UIViewController *rootViewController = self.rootViewController;
     if (rootViewController) {
-        if (DYYYGetBool(@"DYYYCalloutSettingsDirect")) {
-            BOOL hasAgreed = [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYUserAgreementAccepted"];
-            UINavigationController *nav = nil;
-            if ([rootViewController isKindOfClass:[UITabBarController class]]) {
-                UIViewController *selected = ((UITabBarController *)rootViewController).selectedViewController;
-                nav = [selected isKindOfClass:[UINavigationController class]] ? (UINavigationController *)selected : selected.navigationController;
-            } else if ([rootViewController isKindOfClass:[UINavigationController class]]) {
-                nav = (UINavigationController *)rootViewController;
-            } else {
-                nav = rootViewController.navigationController;
-            }
-            if (nav) {
-                showDYYYSettingsVC(nav.topViewController ?: nav, hasAgreed);
-            } else {
-                UIViewController *settingVC = [[DYYYSettingViewController alloc] init];
-                [rootViewController presentViewController:settingVC animated:YES completion:nil];
-            }
+        BOOL hasAgreed = [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYUserAgreementAccepted"];
+        UINavigationController *nav = nil;
+        if ([rootViewController isKindOfClass:[UITabBarController class]]) {
+            UIViewController *selected = ((UITabBarController *)rootViewController).selectedViewController;
+            nav = [selected isKindOfClass:[UINavigationController class]] ? (UINavigationController *)selected : selected.navigationController;
+        } else if ([rootViewController isKindOfClass:[UINavigationController class]]) {
+            nav = (UINavigationController *)rootViewController;
         } else {
-            UIViewController *settingVC = [[DYYYSettingViewController alloc] init];
-
-            if (settingVC) {
-                BOOL isIPad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
-                if (@available(iOS 15.0, *)) {
-                    if (!isIPad) {
-                        settingVC.modalPresentationStyle = UIModalPresentationPageSheet;
-                    } else {
-                        settingVC.modalPresentationStyle = UIModalPresentationFullScreen;
-                    }
-                } else {
-                    settingVC.modalPresentationStyle = UIModalPresentationFullScreen;
-                }
-
-                if (settingVC.modalPresentationStyle == UIModalPresentationFullScreen) {
-                    UIButton *closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
-                    [closeButton setTitle:@"关闭" forState:UIControlStateNormal];
-                    closeButton.translatesAutoresizingMaskIntoConstraints = NO;
-
-                    [settingVC.view addSubview:closeButton];
-
-                    [NSLayoutConstraint activateConstraints:@[
-                        [closeButton.trailingAnchor constraintEqualToAnchor:settingVC.view.trailingAnchor constant:-10],
-                        [closeButton.topAnchor constraintEqualToAnchor:settingVC.view.topAnchor constant:40], [closeButton.widthAnchor constraintEqualToConstant:80],
-                        [closeButton.heightAnchor constraintEqualToConstant:40]
-                    ]];
-
-                    [closeButton addTarget:self action:@selector(closeSettings:) forControlEvents:UIControlEventTouchUpInside];
-                }
-
-                UIView *handleBar = [[UIView alloc] init];
-                handleBar.backgroundColor = [UIColor whiteColor];
-                handleBar.layer.cornerRadius = 2.5;
-                handleBar.translatesAutoresizingMaskIntoConstraints = NO;
-                [settingVC.view addSubview:handleBar];
-
-                [NSLayoutConstraint activateConstraints:@[
-                    [handleBar.centerXAnchor constraintEqualToAnchor:settingVC.view.centerXAnchor], [handleBar.topAnchor constraintEqualToAnchor:settingVC.view.topAnchor constant:8],
-                    [handleBar.widthAnchor constraintEqualToConstant:40], [handleBar.heightAnchor constraintEqualToConstant:5]
-                ]];
-
-                [rootViewController presentViewController:settingVC animated:YES completion:nil];
-            }
+            nav = rootViewController.navigationController;
         }
+        // 旧设置页已彻底删除，只保留 DYYYSettings 设置页，直接呼出
+        UIViewController *presenter = nav ? (nav.topViewController ?: nav) : rootViewController;
+        showDYYYSettingsVC(presenter, hasAgreed);
     }
-}
-
-%new
-- (void)closeSettings:(UIButton *)button {
-    [button.superview.window.rootViewController dismissViewControllerAnimated:YES completion:nil];
 }
 
 %end

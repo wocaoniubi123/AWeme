@@ -3169,12 +3169,6 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       // 【控制选项】
       NSMutableArray<AWESettingItemModel *> *controlItems = [NSMutableArray array];
       NSArray *controlSettings = @[
-          @{@"identifier" : @"DYYYCalloutSettingsDirect",
-            @"title" : @"呼出设置界面",
-            @"subTitle" : @"勾选此按钮另一个界面将失效",
-            @"detail" : @"",
-            @"cellType" : @37,
-            @"imageName" : @"ic_gearsimplify_outlined_20"},
           @{@"identifier" : @"DYYYCalloutGesture",
             @"title" : @"选择呼出手势",
             @"detail" : @"",
