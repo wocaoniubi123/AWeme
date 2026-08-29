@@ -437,6 +437,7 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 @interface DYYYAutoMessageManager : NSObject
 + (NSArray<NSDictionary *> *)mutualFriends;
 + (NSInteger)currentCount;
++ (void)clearCachedFriends;
 + (void)ingestUserModels:(NSArray *)models;
 + (void)ingestUidList:(NSArray *)uids;
 + (NSArray<NSDictionary *> *)savedSelectedFriends;
@@ -460,6 +461,19 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
     @synchronized(DYYYAM_Cache()) {
         return [gDYYYMutualFriends copy];
     }
+}
+
+/// 清空已缓存的互关好友（打开好友选择弹窗时调用，清空后再重新拉取当前账号的互关列表）。
++ (void)clearCachedFriends {
+    @synchronized(DYYYAM_Cache()) {
+        [gDYYYMutualFriends removeAllObjects];
+        [gDYYYMutualFriendUids removeAllObjects];
+    }
+    DYYYAM_Persist();
+    // 通知已打开的弹窗刷新为空列表（等待重新拉取）
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:kDYYYAMFriendsUpdatedNotification object:nil];
+    });
 }
 
 /// 从一批 AWEUserModel 中收录好友并入缓存（按 uid 去重）。
@@ -1514,7 +1528,8 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                                                  name:kDYYYAMFriendsUpdatedNotification
                                                object:nil];
     [self reloadFriends];
-    // 打开弹窗即自动拉取互关好友（Manager 内部仅触发一次，安全无崩溃；不提示已刷新列表）
+    // 清空列表后重新拉取当前账号的互关好友（用户需求：每次打开弹窗都清空并重新获取，不提示已刷新）
+    [DYYYAutoMessageManager clearCachedFriends];
     [DYYYAutoMessageManager autoFetchFriendsWithCompletion:^(NSInteger added) {
         dispatch_async(dispatch_get_main_queue(), ^{
             // 仅当弹窗仍可见时才刷新，避免对已关闭的 VC 操作
