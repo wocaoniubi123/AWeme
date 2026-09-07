@@ -267,46 +267,15 @@ static __strong id gDYYYRealContainers = nil;
 static __strong id gDYYYActiveShareRequest = nil;
 static __strong id gDYYYActiveShareSender = nil;
 static __strong id gDYYYActiveShareList = nil;
-// 抖音真实持有的私信发送器实例（学习 hook 缓存，发送测试优先复用——裸建可能缺 sdkRoot/token）
+// 抖音真实持有的私信发送器实例（学习 hook 捕获：init 时捕获 SDK 创建实例，sendMessage 时捕获发送实例）
 static __strong id gDYYYRealMessageSender = nil;
-// 进程内自动续火花的「IM 未就绪」重试计数（上限 3 次、10 秒间隔；仅自动发送场景使用）
+// 进程内自动续火花的「发送器未就绪」重试计数（上限 3 次、10 秒间隔；仅自动发送场景使用）
 static NSInteger gDYYYSparkAutoRetryCount = 0;
 
 // 已收录的互关好友：每个元素为 @{@"uid":NSString, @"secUid":NSString, @"nickname":NSString}
 static NSMutableArray<NSDictionary *> *gDYYYMutualFriends = nil;
 // 去重集合（按 uid）
 static NSMutableSet<NSString *> *gDYYYMutualFriendUids = nil;
-
-/// IM 私信通道是否已就绪：IM/AWE 用户服务任一方能拿到当前登录 uid 即视为就绪。
-/// 冷启动早期（App 启动后数秒内）这些服务类往往尚未加载或登录态未恢复，此时裸建
-/// IESIMMessageSender 发送会静默失败（无异常但消息发不出），且失败也会被记为
-/// “今日已发送”卡死当天——因此未就绪时延后重试，不硬发。
-static BOOL DYYYAMIMReady(void) {
-    @try {
-        Class imUserCls = %c(IESIMUserService);
-        if (imUserCls) {
-            id imUser = [[imUserCls alloc] init];
-            if (imUser) {
-                id v = [imUser valueForKey:@"currentUserID"];
-                if ([v isKindOfClass:[NSString class]] && [v length] > 0) return YES;
-            }
-        }
-        Class userCls = %c(AWEUserService);
-        if (userCls) {
-            id svc = [[userCls alloc] init];
-            if (svc) {
-                id v = [svc valueForKey:@"userID"];
-                if ([v isKindOfClass:[NSString class]] && [v length] > 0) return YES;
-                id cu = [svc valueForKey:@"currentLoginUser"];
-                if (cu) {
-                    id uv = [cu valueForKey:@"userID"];
-                    if ([uv isKindOfClass:[NSString class]] && [uv length] > 0) return YES;
-                }
-            }
-        }
-    } @catch (NSException *e) {}
-    return NO;
-}
 
 /// 自动获取当前登录用户 uid（多级 fallback，不依赖任何手动操作）：
 /// 1) 学习 hook 已缓存的 gDYYYSelfUid（toSessionID 第 4 段）
@@ -1135,15 +1104,15 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 
 #pragma mark - 自动续火花：发送测试
 
-/// IM 未就绪时的自动重试（仅自动发送场景；测试模式不重试，直接提示用户稍后再试）。
-/// 最多重试 3 次、间隔 10 秒，仍不可用则放弃本次（不写“今日已发送”，隔天可再发）。
+/// 发送器未就绪时的自动重试（仅自动发送场景；测试模式不重试，直接提示用户稍后再试）。
+/// 最多重试 3 次、间隔 10 秒，仍拿不到 SDK 真实 sender 则放弃本次（不写“今日已发送”，隔天可再发）。
 + (void)scheduleAutoSparkRetry {
     if (gDYYYSparkAutoRetryCount >= 3) {
-        DYYYSparkFileLog(@"[DYYY] 续火花发送：IM 未就绪，重试次数已达上限，本次放弃（未计入今日已发送）");
+        DYYYSparkFileLog(@"[DYYY] 续火花发送：SDK 真实 sender 一直未创建，重试次数已达上限，本次放弃（未计入今日已发送）");
         return;
     }
     gDYYYSparkAutoRetryCount++;
-    DYYYSparkFileLog(@"[DYYY] 续火花发送：IM 未就绪，10 秒后重试（第 %ld/3 次）", (long)gDYYYSparkAutoRetryCount);
+    DYYYSparkFileLog(@"[DYYY] 续火花发送：发送器未就绪，10 秒后重试（第 %ld/3 次）", (long)gDYYYSparkAutoRetryCount);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [DYYYAutoMessageManager autoSendSparkToSelectedFriends];
     });
@@ -1226,50 +1195,22 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             return;
         }
 
-        // 发送器实例：优先复用学习 hook 缓存的真实实例（格式 100% 正确）。
-        // 无缓存时：仅当 IM 服务已就绪才裸建并自动填充 SDK 属性
-        // （IESIMMessageSender 有 p_fillPropertyFromCurrentSDKIfNecessary）。
-        // IM 未就绪（冷启动早期服务类未加载/登录态未恢复）不硬发：裸建发送会静默失败
-        // 且被记为“今日已发送”卡死当天，改为一律延后重试，等 IM 就绪后由真实通道发送。
+        // 发送器实例：只使用 SDK 真实创建的实例（init/sendMessage hook 捕获）。
+        // 实测（2026-09-07 真机日志）：裸建 sender 的 sendMessage: 返回空字符串（消息被拒、对方收不到），
+        // SDK 真实实例返回 UUID（正常受理）。因此无真实缓存时不再裸建：
+        // 自动发送延后重试，等 SDK 初始化创建实例（实测冷启动后 0~9 秒内创建，落在重试窗口内）；
+        // 发送测试提示先手动发一条私信以完成捕获。
         id sender = gDYYYRealMessageSender;
         if (sender) {
             DYYYSparkFileLog(@"[DYYY] 续火花发送：复用真实 sender（学习 hook 缓存）");
         } else {
-            DYYYSparkFileLog(@"[DYYY] 续火花发送：无真实 sender 缓存，将裸建（自签冷启动后必走此路径）");
-        }
-        if (!sender) {
-            if (!DYYYAMIMReady()) {
-                DYYYSparkFileLog(@"[DYYY] 续火花发送：IM 服务未就绪，跳过本次发送");
-                if (!silent) {
-                    [DYYYUtils showToast:@"IM 服务未就绪，请稍后重试"];
-                } else {
-                    [self scheduleAutoSparkRetry];
-                }
-                return;
+            DYYYSparkFileLog(@"[DYYY] 续火花发送：无真实 sender 缓存（SDK 实例未创建），本次不发送");
+            if (!silent) {
+                [DYYYUtils showToast:@"IM 发送器未就绪\n请先手动发一条私信后重试"];
+            } else {
+                [self scheduleAutoSparkRetry];
             }
-            sender = [[senderCls alloc] init];
-            if (sender && [sender respondsToSelector:@selector(p_fillPropertyFromCurrentSDKIfNecessary)]) {
-                @try {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-                    [sender performSelector:NSSelectorFromString(@"p_fillPropertyFromCurrentSDKIfNecessary")];
-#pragma clang diagnostic pop
-                } @catch (NSException *e) {
-                    DYYYSparkFileLog(@"[DYYY] 续火花发送：sender 填充 SDK 属性异常（忽略继续）: %@", e);
-                }
-            }
-            if (sender) {
-                DYYYSparkFileLog(@"[DYYY] 续火花发送：裸建 sender 完成（已调 p_fillPropertyFromCurrentSDKIfNecessary）");
-            }
-            if (!sender) {
-                if (!silent) {
-                    [DYYYUtils showToast:@"IM 发送器初始化失败"];
-                } else {
-                    [self scheduleAutoSparkRetry];
-                }
-                DYYYSparkFileLog(@"[DYYY] 续火花发送：sender 创建失败");
-                return;
-            }
+            return;
         }
 
         // 遍历所有勾选好友，逐个构造并发送
