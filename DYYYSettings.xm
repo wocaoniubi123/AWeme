@@ -6224,13 +6224,13 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       };
       [sparkItems addObject:sparkMsgItem];
 
-      // 禁用已发送判断：勾选后「发送测试」跳过今日已发送判断（重复发送验证用）
+      // 禁用已发送判断：勾选后自动发送与「发送测试」都跳过今日已发送判断（仅测试使用，可能重复发送）
       // 开关关闭时由依赖规则置灰禁用（同上其它子项）
       AWESettingItemModel *sparkSkipTodayItem = [DYYYSettingsHelper
           createSettingItem:@{
               @"identifier" : @"DYYYAutoSparkSkipTodayCheck",
               @"title" : @"禁用已发送判断",
-              @"subTitle" : @"开启后发送测试跳过今日已发送判断",
+              @"subTitle" : @"仅测试使用",
               @"detail" : @"",
               @"imageName" : @"ic_msg_outlined_20",
               @"cellType" : @37

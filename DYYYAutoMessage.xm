@@ -1292,8 +1292,8 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             NSString *text = DYYYAMRandomSparkMessage(uid);
 
             // 该好友今日已发送过则跳过（隔天 0 点后可继续）
-            // 发送测试时若启用「禁用已发送判断」开关则跳过此判断（便于重复发送验证）；自动发送不受影响
-            BOOL skipTodayCheck = !silent && [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYAutoSparkSkipTodayCheck"];
+            // 启用「禁用已发送判断」开关后自动发送与发送测试都跳过此判断（仅测试使用，可能重复发送）
+            BOOL skipTodayCheck = [[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYAutoSparkSkipTodayCheck"];
             if (!skipTodayCheck && [DYYYAutoMessageManager hasSentSparkTodayForFriend:uid]) {
                 DYYYSparkFileLog(@"[DYYY] 续火花发送：好友 %@(%@) 今日已发送，跳过", f[@"nickname"], uid);
                 [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"今日已发送", @"statusColor" : skippedColor}];
