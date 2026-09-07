@@ -1232,6 +1232,11 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         // IM 未就绪（冷启动早期服务类未加载/登录态未恢复）不硬发：裸建发送会静默失败
         // 且被记为“今日已发送”卡死当天，改为一律延后重试，等 IM 就绪后由真实通道发送。
         id sender = gDYYYRealMessageSender;
+        if (sender) {
+            DYYYSparkFileLog(@"[DYYY] 续火花发送：复用真实 sender（学习 hook 缓存）");
+        } else {
+            DYYYSparkFileLog(@"[DYYY] 续火花发送：无真实 sender 缓存，将裸建（自签冷启动后必走此路径）");
+        }
         if (!sender) {
             if (!DYYYAMIMReady()) {
                 DYYYSparkFileLog(@"[DYYY] 续火花发送：IM 服务未就绪，跳过本次发送");
@@ -1252,6 +1257,9 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 } @catch (NSException *e) {
                     DYYYSparkFileLog(@"[DYYY] 续火花发送：sender 填充 SDK 属性异常（忽略继续）: %@", e);
                 }
+            }
+            if (sender) {
+                DYYYSparkFileLog(@"[DYYY] 续火花发送：裸建 sender 完成（已调 p_fillPropertyFromCurrentSDKIfNecessary）");
             }
             if (!sender) {
                 if (!silent) {
@@ -2929,11 +2937,22 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 // 私信发送器：记录 sendMessage: / asyncSendMessage:completion: 实际接收的消息对象类型与字段
 // 字段 getter 在仓库头文件无声明，统一用 KVC 读取（valueForKey 运行时解析，编译期不报错）
 %hook IESIMMessageSender
+// SDK 创建真实发送器实例时即捕获（不依赖用户手动发私信；冷启动后 IM 初始化完成即可用）
+- (id)init {
+    id obj = %orig;
+    if (obj && obj != gDYYYRealMessageSender) {
+        gDYYYRealMessageSender = obj;
+        DYYYSparkFileLog(@"[DYYY] 学习私信: SDK 创建真实 sender 实例（init 捕获 %@）", NSStringFromClass([obj class]));
+    }
+    return obj;
+}
 - (id)sendMessage:(id)msg {
     gDYYYRealMessageSender = self;  // 缓存抖音真实发送器实例（发送测试优先复用）
     id r = %orig;
     @try {
-        DYYYSparkFileLog(@"[DYYY] 学习私信: sendMessage 参数类=%@", (msg ? NSStringFromClass([msg class]) : @"(nil)"));
+        DYYYSparkFileLog(@"[DYYY] 学习私信: sendMessage 参数类=%@ 返回值=%@ (%@)",
+                         (msg ? NSStringFromClass([msg class]) : @"(nil)"), r,
+                         (r ? NSStringFromClass([r class]) : @"(nil)"));
         id cd = [msg valueForKey:@"messageContentDict"];
         DYYYSparkFileLog(@"[DYYY] 学习私信:   msg.messageContentDict=%@", ([cd isKindOfClass:[NSDictionary class]] ? cd : @"(非字典)"));
         id mt = [msg valueForKey:@"messageType"];
