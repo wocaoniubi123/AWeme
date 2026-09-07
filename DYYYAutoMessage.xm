@@ -1172,10 +1172,10 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
             return;
         }
 
-        // 发送器实例：只使用 SDK 真实创建的实例（init/sendMessage hook 捕获）。
+        // 发送器实例：只使用 SDK 真实实例（sendMessage hook 捕获；不能 hook init，会卡视频）。
         // 实测（2026-09-07 真机日志）：裸建 sender 的 sendMessage: 返回空字符串（消息被拒、对方收不到），
         // SDK 真实实例返回 UUID（正常受理）。因此无真实缓存时不再裸建：
-        // 自动发送延后重试，等 SDK 初始化创建实例（实测冷启动后 0~9 秒内创建，落在重试窗口内）；
+        // 自动发送延后重试（等用户手动发过一条私信完成捕获后即可发送）；
         // 发送测试提示先手动发一条私信以完成捕获。
         id sender = gDYYYRealMessageSender;
         if (!sender) {
@@ -2686,16 +2686,11 @@ static void DYYYQuickShareInstallButton(id titleComponent) {
 }
 %end
 
-// 私信发送器：SDK 创建/发送消息时缓存真实实例（自动续火花只使用真实实例发送）。
+// 私信发送器：发送消息时缓存真实实例（自动续火花只使用真实实例发送）。
+// 注意：不能 hook init —— 实测（2026-09-07）init hook 会干扰抖音 IM SDK 初始化，
+// 导致所有视频卡第一帧约 10 秒（IM 超时）后恢复。真实实例改为 sendMessage 时捕获，
+// 冷启动自动发送需先手动发一条私信完成捕获（无缓存时自动重试等待）。
 %hook IESIMMessageSender
-// SDK 创建真实发送器实例时即捕获（不依赖用户手动发私信；冷启动后 IM 初始化完成即可用）
-- (id)init {
-    id obj = %orig;
-    if (obj && obj != gDYYYRealMessageSender) {
-        gDYYYRealMessageSender = obj;
-    }
-    return obj;
-}
 - (id)sendMessage:(id)msg {
     gDYYYRealMessageSender = self;  // 缓存抖音真实发送器实例（发送测试优先复用）
     return %orig;
