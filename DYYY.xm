@@ -7725,15 +7725,12 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
     return dyyyResult;
 }
 
+// 第一轮日志证明连播就是被这里挡住的（每次播放结束它都返回 YES，
+// 导致 autoPlayScrollToNext 从未被调用）。改为记录原值后直接放行连播。
 - (BOOL)checkIsOtherPopupsShow {
-    BOOL dyyyResult = %orig;
-    static NSTimeInterval dyyyLastProbe = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyNow - dyyyLastProbe >= 1.0) {
-        dyyyLastProbe = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] checkIsOtherPopupsShow 返回 %@（YES=有弹窗/面板，会挡住连播）", dyyyResult ? @"YES" : @"NO");
-    }
-    return dyyyResult;
+    BOOL dyyyOriginal = %orig;
+    DYYYNSLog(@"[AutoPlayProbe] checkIsOtherPopupsShow 原值=%@ -> 强制 NO 放行连播", dyyyOriginal ? @"YES" : @"NO");
+    return NO;
 }
 
 %end
@@ -7768,6 +7765,152 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
     return dyyyDic;
 }
 
+%end
+
+// ===== 第二轮探针：定位 checkIsOtherPopupsShow 内部究竟是哪一项为 YES =====
+// 依据：39.9.0 的 checkIsOtherPopupsShow 会依次检查下列各家弹窗/流程状态，
+// 任一项为 YES 就返回 YES 并中止连播。这里逐项打点，只在返回 YES 时打一行
+// （1 秒节流），这样日志里出现的那一行就是挡住连播的元凶。
+
+%hook AWEUserContextManager
+- (BOOL)inLoginProcedure {
+    BOOL dyyyR = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEUserContextManager.inLoginProcedure = YES（宿主认为处于登录流程）");
+    }
+    return dyyyR;
+}
+%end
+
+%hook AWEAlertManager
+- (BOOL)isAlertShowingOrBlocking {
+    BOOL dyyyR = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEAlertManager.isAlertShowingOrBlocking = YES");
+    }
+    return dyyyR;
+}
+%end
+
+%hook AWEFeedGuideManager
+- (BOOL)isShowingFunctionPage {
+    BOOL dyyyR = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEFeedGuideManager.isShowingFunctionPage = YES");
+    }
+    return dyyyR;
+}
+%end
+
+%hook AWEChildModeModuleService
+- (BOOL)isDigitalWellbeingAlertShowing {
+    BOOL dyyyR = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEChildModeModuleService.isDigitalWellbeingAlertShowing = YES");
+    }
+    return dyyyR;
+}
+
+- (BOOL)shouldShowTeenModeAlert {
+    BOOL dyyyR = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEChildModeModuleService.shouldShowTeenModeAlert = YES");
+    }
+    return dyyyR;
+}
+%end
+
+%hook AWECampaignRedPacketController
+- (BOOL)isShowingBigRedPacket {
+    BOOL dyyyR = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWECampaignRedPacketController.isShowingBigRedPacket = YES");
+    }
+    return dyyyR;
+}
+%end
+
+%hook AWEContactsAlertManager
+- (BOOL)isShowingAddressListAlert {
+    BOOL dyyyR = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEContactsAlertManager.isShowingAddressListAlert = YES");
+    }
+    return dyyyR;
+}
+%end
+
+%hook AWEPrivacyAlertServiceImpl
+- (BOOL)isShowingPrivacyAndUserItemAlert {
+    BOOL dyyyR = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEPrivacyAlertServiceImpl.isShowingPrivacyAndUserItemAlert = YES");
+    }
+    return dyyyR;
+}
+%end
+
+%hook AWEFeedModuleService
+- (BOOL)isShowingDanmakuInputView {
+    BOOL dyyyR = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEFeedModuleService.isShowingDanmakuInputView = YES");
+    }
+    return dyyyR;
+}
+
+- (BOOL)isShowingDanmakuSettingView {
+    BOOL dyyyR = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEFeedModuleService.isShowingDanmakuSettingView = YES");
+    }
+    return dyyyR;
+}
+%end
+
+// status 的真实默认值（AWESwipeUpGuideStatusDefault）没有符号信息，这里按"非 0 即异常"记录，
+// 若默认值本身不是 0，日志会稳定输出同一个数值，据此可再调整判据。
+%hook AWESwipeUpGuideManager
+- (unsigned long long)status {
+    unsigned long long dyyyS = %orig;
+    static NSTimeInterval dyyyLast = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyS != 0 && dyyyNow - dyyyLast >= 1.0) {
+        dyyyLast = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] [命中] AWESwipeUpGuideManager.status = %llu（非 0）", dyyyS);
+    }
+    return dyyyS;
+}
 %end
 
 %end
