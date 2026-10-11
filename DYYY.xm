@@ -146,7 +146,10 @@ static NSURL *DYYYLoginBypassURLByReplacingBundleIdentifier(NSURL *url) {
 
 %hook NSURLSessionConfiguration
 - (NSDictionary *)HTTPAdditionalHeaders {
-    return DYYYLoginBypassHeadersByReplacingBundleIdentifiers(%orig);
+    // %orig 不能直接写在函数参数位置：Logos 会展开成 _logos_orig$...(self, _cmd)，
+    // 其中的逗号会破坏参数列表（新版 Logos 报 expected ')'），先取值再传。
+    NSDictionary *originalHeaders = %orig;
+    return DYYYLoginBypassHeadersByReplacingBundleIdentifiers(originalHeaders);
 }
 
 - (void)setHTTPAdditionalHeaders:(NSDictionary *)headers {
