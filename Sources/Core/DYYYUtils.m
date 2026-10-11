@@ -8,6 +8,8 @@
 #import <os/log.h>
 #import <stdatomic.h>
 #import <stdarg.h>
+#import <stdio.h>
+#import <string.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "AwemeHeaders.h"
@@ -74,6 +76,70 @@ static UIColor *DYYYOpaqueColorByCompositingColor(UIColor *foregroundColor, UICo
     return [UIColor colorWithRed:outputRed green:outputGreen blue:outputBlue alpha:1.0];
 }
 
+// 公共日志的落盘通道：写入抖音沙盒 Documents/DYYY.log。
+// 该目录对 iOS「文件」App 可见（我的 iPhone → 抖音），无需联机抓 syslog 即可取日志。
+// 约束：
+//  1) 串行队列异步写，调用线程（含 %ctor 启动期与热路径调用点）不做同步磁盘 IO；
+//  2) 首次写入前清掉上次运行的残留，保证文件内容是"本次启动至今"；
+//  3) 单次会话累计写入超过 kDYYYLogFileMaxBytes 时截断重写，避免日志无限增长。
+static void DYYYNSLogAppendToFile(NSString *message) {
+    static dispatch_queue_t dyyyLogFileQueue = nil;
+    static NSString *dyyyLogFilePath = nil;
+    static dispatch_once_t dyyyLogFileOnceToken;
+    dispatch_once(&dyyyLogFileOnceToken, ^{
+      dyyyLogFileQueue = dispatch_queue_create("com.dyyy.tweak.logfile", DISPATCH_QUEUE_SERIAL);
+
+      NSString *documents = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+      if (documents.length == 0) {
+          documents = NSTemporaryDirectory();
+      }
+      if (documents.length > 0) {
+          dyyyLogFilePath = [documents stringByAppendingPathComponent:@"DYYY.log"];
+      }
+    });
+
+    if (dyyyLogFilePath.length == 0 || message.length == 0) {
+        return;
+    }
+
+    dispatch_async(dyyyLogFileQueue, ^{
+      @autoreleasepool {
+        static const NSUInteger kDYYYLogFileMaxBytes = 8 * 1024 * 1024;
+        static NSUInteger dyyyLogFileWrittenBytes = 0;
+        static BOOL dyyyLogFilePrepared = NO;
+        static NSDateFormatter *dyyyLogTimestampFormatter = nil;
+        if (!dyyyLogTimestampFormatter) {
+            dyyyLogTimestampFormatter = [[NSDateFormatter alloc] init];
+            dyyyLogTimestampFormatter.dateFormat = @"HH:mm:ss.SSS";
+        }
+        if (!dyyyLogFilePrepared) {
+            dyyyLogFilePrepared = YES;
+            // 会话级日志：清掉上次运行的残留，保证文件内容是"本次启动至今"。
+            [[NSFileManager defaultManager] removeItemAtPath:dyyyLogFilePath error:NULL];
+        }
+
+        BOOL shouldRotate = dyyyLogFileWrittenBytes >= kDYYYLogFileMaxBytes;
+        FILE *file = fopen(dyyyLogFilePath.fileSystemRepresentation, shouldRotate ? "w" : "a");
+        if (!file) {
+            return;
+        }
+
+        if (shouldRotate) {
+            dyyyLogFileWrittenBytes = 0;
+            fprintf(file, "==== DYYY.log 超过 %lu 字节，已截断重写 ====\n", (unsigned long)kDYYYLogFileMaxBytes);
+        }
+
+        NSString *timestamp = [dyyyLogTimestampFormatter stringFromDate:[NSDate date]];
+        const char *timestampText = timestamp.UTF8String ?: "";
+        const char *messageText = message.UTF8String ?: "";
+        fprintf(file, "[%s] %s\n", timestampText, messageText);
+        fclose(file);
+
+        dyyyLogFileWrittenBytes += strlen(messageText) + strlen(timestampText) + 4;
+      }
+    });
+}
+
 void DYYYNSLog(NSString *format, ...) {
     if (format.length == 0) {
         return;
@@ -95,8 +161,10 @@ void DYYYNSLog(NSString *format, ...) {
     });
     os_log_with_type(dyyyLogger, OS_LOG_TYPE_DEFAULT, "%{public}@", message);
 
-    // 发布包只保留 os_log；不在启动/热路径创建串行文件队列、NSDate、NSFileHandle
-    // 或同步磁盘写入。设备证据通过 unified log / USB syslog 收集。
+    // os_log 为主通道（unified log 长期可查）；文件通道用于设备上直接取证，
+    // 见 DYYYNSLogAppendToFile：异步串行队列写沙盒 Documents/DYYY.log。
+    DYYYNSLogAppendToFile(message);
+
 #if defined(DEBUG) && DEBUG
     const char *stderrMessage = message.UTF8String;
     if (stderrMessage) {

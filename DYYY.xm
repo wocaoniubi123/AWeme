@@ -7664,6 +7664,7 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
 %hook AWEFeedIPhoneAutoPlayManager
 
 - (BOOL)isAutoPlayOpen {
+    DYYYNSLog(@"[AutoPlayProbe] isAutoPlayOpen 被查询 -> 强制 YES");
     return YES;
 }
 
@@ -7672,6 +7673,7 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
 %hook AWEFeedModuleService
 
 - (BOOL)getFeedIphoneAutoPlayState {
+    DYYYNSLog(@"[AutoPlayProbe] AWEFeedModuleService.getFeedIphoneAutoPlayState 被查询 -> 强制 YES");
     return YES;
 }
 %end
@@ -7680,8 +7682,89 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
 
 - (BOOL)getFeedIphoneAutoPlayState {
     BOOL r = %orig;
+    DYYYNSLog(@"[AutoPlayProbe] AWEFeedIPhoneAutoPlayManager.getFeedIphoneAutoPlayState 被查询（原值 %@）-> 强制 YES", r ? @"YES" : @"NO");
     return YES;
 }
+%end
+
+// ===== 自动播放连播诊断探针 + 场景门禁修复（39.9.0）=====
+// 连播判定链在 AWEFeedIPhoneAutoPlayController：
+//   handleVideoDidPlayFinshNotification: -> autoPlayScrollToNext
+// 判定依次询问 checkIsUserInteracting / checkIsOtherPopupsShow /
+// autoPlayManager.autoPlayEnableWithReferString: / autoPlayManager.isAutoPlayOpen。
+// 旧版只覆盖 isAutoPlayOpen 与 getFeedIphoneAutoPlayState，而
+// autoPlayEnableWithReferString: 是吃 referString 的场景级门禁，未覆盖时会出现
+// “开关已开、播完却不跳下一条”。此处补齐该入口并对整条判定链打点。
+// 探针日志落入沙盒 Documents/DYYY.log（见 DYYYNSLog），前缀 [AutoPlayProbe]。
+
+%hook AWEFeedIPhoneAutoPlayController
+
+- (void)handleVideoDidPlayFinshNotification:(id)notification {
+    %orig;
+    DYYYNSLog(@"[AutoPlayProbe] handleVideoDidPlayFinshNotification 命中");
+}
+
+- (BOOL)autoPlayScrollToNext {
+    BOOL dyyyResult = %orig;
+    DYYYNSLog(@"[AutoPlayProbe] autoPlayScrollToNext 返回 %@（YES=已滚动到下一条）", dyyyResult ? @"YES" : @"NO");
+    return dyyyResult;
+}
+
+// 下面两个判定在滚动期间可能每秒被问很多次，做 1 秒节流，避免刷爆日志文件。
+- (BOOL)checkIsUserInteracting {
+    BOOL dyyyResult = %orig;
+    static NSTimeInterval dyyyLastProbe = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyNow - dyyyLastProbe >= 1.0) {
+        dyyyLastProbe = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] checkIsUserInteracting 返回 %@（YES=正在交互，会挡住连播）", dyyyResult ? @"YES" : @"NO");
+    }
+    return dyyyResult;
+}
+
+- (BOOL)checkIsOtherPopupsShow {
+    BOOL dyyyResult = %orig;
+    static NSTimeInterval dyyyLastProbe = 0;
+    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
+    if (dyyyNow - dyyyLastProbe >= 1.0) {
+        dyyyLastProbe = dyyyNow;
+        DYYYNSLog(@"[AutoPlayProbe] checkIsOtherPopupsShow 返回 %@（YES=有弹窗/面板，会挡住连播）", dyyyResult ? @"YES" : @"NO");
+    }
+    return dyyyResult;
+}
+
+%end
+
+%hook AWEFeedIPhoneAutoPlayManager
+
+// 修复点：直接放行，不调用原实现（避免多跑一次其内部逻辑，无法确认其是否有副作用）。
+- (BOOL)autoPlayEnableWithReferString:(id)referString {
+    DYYYNSLog(@"[AutoPlayProbe] autoPlayEnableWithReferString: referString=%@ -> 强制 YES", referString ?: @"(nil)");
+    return YES;
+}
+
+- (BOOL)autoPlayEnable {
+    BOOL dyyyResult = %orig;
+    DYYYNSLog(@"[AutoPlayProbe] autoPlayEnable 返回 %@", dyyyResult ? @"YES" : @"NO");
+    return dyyyResult;
+}
+
+- (BOOL)enablePauseWhenScrollToNext {
+    BOOL dyyyResult = %orig;
+    DYYYNSLog(@"[AutoPlayProbe] enablePauseWhenScrollToNext 返回 %@", dyyyResult ? @"YES" : @"NO");
+    return dyyyResult;
+}
+
+- (id)settingDic {
+    id dyyyDic = %orig;
+    NSString *dyyyDesc = [dyyyDic description] ?: @"(nil)";
+    if (dyyyDesc.length > 300) {
+        dyyyDesc = [dyyyDesc substringToIndex:300];
+    }
+    DYYYNSLog(@"[AutoPlayProbe] settingDic = %@", dyyyDesc);
+    return dyyyDic;
+}
+
 %end
 
 %end
