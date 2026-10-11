@@ -7667,7 +7667,6 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
 %hook AWEFeedIPhoneAutoPlayManager
 
 - (BOOL)isAutoPlayOpen {
-    DYYYNSLog(@"[AutoPlayProbe] isAutoPlayOpen 被查询 -> 强制 YES");
     return YES;
 }
 
@@ -7676,7 +7675,6 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
 %hook AWEFeedModuleService
 
 - (BOOL)getFeedIphoneAutoPlayState {
-    DYYYNSLog(@"[AutoPlayProbe] AWEFeedModuleService.getFeedIphoneAutoPlayState 被查询 -> 强制 YES");
     return YES;
 }
 %end
@@ -7685,51 +7683,22 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
 
 - (BOOL)getFeedIphoneAutoPlayState {
     BOOL r = %orig;
-    DYYYNSLog(@"[AutoPlayProbe] AWEFeedIPhoneAutoPlayManager.getFeedIphoneAutoPlayState 被查询（原值 %@）-> 强制 YES", r ? @"YES" : @"NO");
     return YES;
 }
 %end
 
-// ===== 自动播放连播诊断探针 + 场景门禁修复（39.9.0）=====
-// 连播判定链在 AWEFeedIPhoneAutoPlayController：
-//   handleVideoDidPlayFinshNotification: -> autoPlayScrollToNext
-// 判定依次询问 checkIsUserInteracting / checkIsOtherPopupsShow /
-// autoPlayManager.autoPlayEnableWithReferString: / autoPlayManager.isAutoPlayOpen。
-// 旧版只覆盖 isAutoPlayOpen 与 getFeedIphoneAutoPlayState，而
-// autoPlayEnableWithReferString: 是吃 referString 的场景级门禁，未覆盖时会出现
-// “开关已开、播完却不跳下一条”。此处补齐该入口并对整条判定链打点。
-// 探针日志落入沙盒 Documents/DYYY.log（见 DYYYNSLog），前缀 [AutoPlayProbe]。
+// ===== 39.9.0 自动播放连播修复 =====
+// 连播判定链位于 AWEFeedIPhoneAutoPlayController，会依次询问：
+//   checkIsUserInteracting -> checkIsOtherPopupsShow ->
+//   autoPlayManager.autoPlayEnableWithReferString: -> autoPlayManager.isAutoPlayOpen
+// 旧版插件只覆盖了 isAutoPlayOpen / getFeedIphoneAutoPlayState，导致
+// “开关已开、播完却不跳下一条”。下面两处是实测有效的最小修复。
 
 %hook AWEFeedIPhoneAutoPlayController
 
-- (void)handleVideoDidPlayFinshNotification:(id)notification {
-    %orig;
-    DYYYNSLog(@"[AutoPlayProbe] handleVideoDidPlayFinshNotification 命中");
-}
-
-- (BOOL)autoPlayScrollToNext {
-    BOOL dyyyResult = %orig;
-    DYYYNSLog(@"[AutoPlayProbe] autoPlayScrollToNext 返回 %@（YES=已滚动到下一条）", dyyyResult ? @"YES" : @"NO");
-    return dyyyResult;
-}
-
-// 下面两个判定在滚动期间可能每秒被问很多次，做 1 秒节流，避免刷爆日志文件。
-- (BOOL)checkIsUserInteracting {
-    BOOL dyyyResult = %orig;
-    static NSTimeInterval dyyyLastProbe = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyNow - dyyyLastProbe >= 1.0) {
-        dyyyLastProbe = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] checkIsUserInteracting 返回 %@（YES=正在交互，会挡住连播）", dyyyResult ? @"YES" : @"NO");
-    }
-    return dyyyResult;
-}
-
-// 第一轮日志证明连播就是被这里挡住的（每次播放结束它都返回 YES，
-// 导致 autoPlayScrollToNext 从未被调用）。改为记录原值后直接放行连播。
+// 本机上宿主的 AWEAlertManager.isAlertShowingOrBlocking 恒为“有弹窗阻塞”，
+// 连播每次都在这里被掐断（autoPlayScrollToNext 从未被调用）。直接放行。
 - (BOOL)checkIsOtherPopupsShow {
-    BOOL dyyyOriginal = %orig;
-    DYYYNSLog(@"[AutoPlayProbe] checkIsOtherPopupsShow 原值=%@ -> 强制 NO 放行连播", dyyyOriginal ? @"YES" : @"NO");
     return NO;
 }
 
@@ -7737,180 +7706,11 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
 
 %hook AWEFeedIPhoneAutoPlayManager
 
-// 修复点：直接放行，不调用原实现（避免多跑一次其内部逻辑，无法确认其是否有副作用）。
+// 39.9.0 新增的场景级门禁（入参为页面 referString，如 homepage_hot）。
 - (BOOL)autoPlayEnableWithReferString:(id)referString {
-    DYYYNSLog(@"[AutoPlayProbe] autoPlayEnableWithReferString: referString=%@ -> 强制 YES", referString ?: @"(nil)");
     return YES;
 }
 
-- (BOOL)autoPlayEnable {
-    BOOL dyyyResult = %orig;
-    DYYYNSLog(@"[AutoPlayProbe] autoPlayEnable 返回 %@", dyyyResult ? @"YES" : @"NO");
-    return dyyyResult;
-}
-
-- (BOOL)enablePauseWhenScrollToNext {
-    BOOL dyyyResult = %orig;
-    DYYYNSLog(@"[AutoPlayProbe] enablePauseWhenScrollToNext 返回 %@", dyyyResult ? @"YES" : @"NO");
-    return dyyyResult;
-}
-
-- (id)settingDic {
-    id dyyyDic = %orig;
-    NSString *dyyyDesc = [dyyyDic description] ?: @"(nil)";
-    if (dyyyDesc.length > 300) {
-        dyyyDesc = [dyyyDesc substringToIndex:300];
-    }
-    DYYYNSLog(@"[AutoPlayProbe] settingDic = %@", dyyyDesc);
-    return dyyyDic;
-}
-
-%end
-
-// ===== 第二轮探针：定位 checkIsOtherPopupsShow 内部究竟是哪一项为 YES =====
-// 依据：39.9.0 的 checkIsOtherPopupsShow 会依次检查下列各家弹窗/流程状态，
-// 任一项为 YES 就返回 YES 并中止连播。这里逐项打点，只在返回 YES 时打一行
-// （1 秒节流），这样日志里出现的那一行就是挡住连播的元凶。
-
-%hook AWEUserContextManager
-- (BOOL)inLoginProcedure {
-    BOOL dyyyR = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEUserContextManager.inLoginProcedure = YES（宿主认为处于登录流程）");
-    }
-    return dyyyR;
-}
-%end
-
-%hook AWEAlertManager
-- (BOOL)isAlertShowingOrBlocking {
-    BOOL dyyyR = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEAlertManager.isAlertShowingOrBlocking = YES");
-    }
-    return dyyyR;
-}
-%end
-
-%hook AWEFeedGuideManager
-- (BOOL)isShowingFunctionPage {
-    BOOL dyyyR = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEFeedGuideManager.isShowingFunctionPage = YES");
-    }
-    return dyyyR;
-}
-%end
-
-%hook AWEChildModeModuleService
-- (BOOL)isDigitalWellbeingAlertShowing {
-    BOOL dyyyR = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEChildModeModuleService.isDigitalWellbeingAlertShowing = YES");
-    }
-    return dyyyR;
-}
-
-- (BOOL)shouldShowTeenModeAlert {
-    BOOL dyyyR = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEChildModeModuleService.shouldShowTeenModeAlert = YES");
-    }
-    return dyyyR;
-}
-%end
-
-%hook AWECampaignRedPacketController
-- (BOOL)isShowingBigRedPacket {
-    BOOL dyyyR = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWECampaignRedPacketController.isShowingBigRedPacket = YES");
-    }
-    return dyyyR;
-}
-%end
-
-%hook AWEContactsAlertManager
-- (BOOL)isShowingAddressListAlert {
-    BOOL dyyyR = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEContactsAlertManager.isShowingAddressListAlert = YES");
-    }
-    return dyyyR;
-}
-%end
-
-%hook AWEPrivacyAlertServiceImpl
-- (BOOL)isShowingPrivacyAndUserItemAlert {
-    BOOL dyyyR = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEPrivacyAlertServiceImpl.isShowingPrivacyAndUserItemAlert = YES");
-    }
-    return dyyyR;
-}
-%end
-
-%hook AWEFeedModuleService
-- (BOOL)isShowingDanmakuInputView {
-    BOOL dyyyR = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEFeedModuleService.isShowingDanmakuInputView = YES");
-    }
-    return dyyyR;
-}
-
-- (BOOL)isShowingDanmakuSettingView {
-    BOOL dyyyR = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyR && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWEFeedModuleService.isShowingDanmakuSettingView = YES");
-    }
-    return dyyyR;
-}
-%end
-
-// status 的真实默认值（AWESwipeUpGuideStatusDefault）没有符号信息，这里按"非 0 即异常"记录，
-// 若默认值本身不是 0，日志会稳定输出同一个数值，据此可再调整判据。
-%hook AWESwipeUpGuideManager
-- (unsigned long long)status {
-    unsigned long long dyyyS = %orig;
-    static NSTimeInterval dyyyLast = 0;
-    NSTimeInterval dyyyNow = [NSDate timeIntervalSinceReferenceDate];
-    if (dyyyS != 0 && dyyyNow - dyyyLast >= 1.0) {
-        dyyyLast = dyyyNow;
-        DYYYNSLog(@"[AutoPlayProbe] [命中] AWESwipeUpGuideManager.status = %llu（非 0）", dyyyS);
-    }
-    return dyyyS;
-}
 %end
 
 %end

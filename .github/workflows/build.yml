@@ -74,16 +74,21 @@ jobs:
           submodules: true
           fetch-depth: 0
 
-      - name: Check cache
+      # theos / sdks 版本已钉死：不再跟随上游最新提交。
+      # 起因：上游 theos 于 2026-09-18 更新 vendor/logos 子模块后，仓库里
+      # 原本能编过的 %orig 写法（DYYY.xm 旧第 149 行）突然编译失败。
+      # 升级方式：改下面两个 PIN 为目标的 commit，其余无需改动。
+      - name: Resolve pinned theos versions
         run: |
-          echo upstream_heads=`git ls-remote https://github.com/roothide/theos | head -n 1 | cut -f 1`-`git ls-remote https://github.com/theos/sdks | head -n 1 | cut -f 1` >> $GITHUB_ENV
+          echo "THEOS_PIN=cfba89a53a05b4a1b822121158acc3669c20602f" >> "$GITHUB_ENV"
+          echo "SDKS_PIN=0222fd5413cf4b9af096f37b4621afa2688572f7" >> "$GITHUB_ENV"
 
       - name: Use cache
         id: cache
         uses: actions/cache@v5
         with:
           path: ${{ github.workspace }}/theos
-          key: ${{ runner.os }}-${{ env.upstream_heads }}
+          key: ${{ runner.os }}-theos-${{ env.THEOS_PIN }}-sdks-${{ env.SDKS_PIN }}
 
       - name: Remove unused Homebrew taps
         env:
@@ -98,6 +103,29 @@ jobs:
               brew untap "$tap"
             fi
           done
+
+      # 关键：theos-action 只在目录不存在时才 clone（它不认 ref/commit），
+      # 因此这里先把指定 commit 的 theos + sdks 准备好，让它直接命中 "already cached" 分支。
+      # 注意 submodule 必须同步到该 commit 的指针（vendor/logos 决定 Logos 版本）。
+      - name: Clone pinned Theos
+        run: |
+          set -euo pipefail
+          THEOS_DIR="${{ github.workspace }}/theos"
+          if [ ! -d "$THEOS_DIR/.git" ]; then
+            rm -rf "$THEOS_DIR"
+            git clone https://github.com/roothide/theos "$THEOS_DIR"
+          fi
+          git -C "$THEOS_DIR" fetch --tags --force origin
+          git -C "$THEOS_DIR" checkout --force "$THEOS_PIN"
+          git -C "$THEOS_DIR" submodule update --init --recursive
+          mkdir -p "$THEOS_DIR/sdks"
+          if [ -z "$(ls -A "$THEOS_DIR/sdks")" ]; then
+            TMP_DL="$(mktemp -d)"
+            curl -sSL "https://github.com/theos/sdks/archive/${SDKS_PIN}.zip" -o "$TMP_DL/sdks.zip"
+            7z x "$TMP_DL/sdks.zip" -o"$TMP_DL" > /dev/null
+            mv "$TMP_DL"/sdks-*/*.sdk "$THEOS_DIR/sdks/"
+            rm -rf "$TMP_DL"
+          fi
 
       - name: Prepare Theos
         uses: huami1314/theos-action@main
