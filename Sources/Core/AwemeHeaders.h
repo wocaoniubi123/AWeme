@@ -553,6 +553,10 @@ typedef NS_ENUM(NSUInteger, DYEdgeMode) {
 - (void)initializeOriginalTabBarHeight;
 - (NSArray *)tabBarButtons;
 - (void)setTabBarButtons:(NSArray *)tabBarButtons;
+// %new 方法必须在编译期声明，否则 layoutSubviews 里调用会报
+// "no visible @interface ... declares the selector"
+- (void)dyyy_installQuickReadAllGesture;
+- (void)dyyy_handleQuickReadAllLongPress:(UILongPressGestureRecognizer *)gesture;
 @end
 
 @interface AWEPlayInteractionListenFeedView : UIView
