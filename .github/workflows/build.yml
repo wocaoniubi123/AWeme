@@ -77,10 +77,13 @@ jobs:
       # theos / sdks 版本已钉死：不再跟随上游最新提交。
       # 起因：上游 theos 于 2026-09-18 更新 vendor/logos 子模块后，仓库里
       # 原本能编过的 %orig 写法（DYYY.xm 旧第 149 行）突然编译失败。
-      # 升级方式：改下面两个 PIN 为目标的 commit，其余无需改动。
+      # 根治：theos 改用自己账号的 fork（wocaoniubi123/theos）。
+      #       上游改写历史/删 commit 都碰不到这个 fork，PIN 不会失效。
+      # 升级方式：在 fork 里同步上游后，把 THEOS_PIN 改成 fork 的新 commit。
       - name: Resolve pinned theos versions
         run: |
-          echo "THEOS_PIN=cfba89a53a05b4a1b822121158acc3669c20602f" >> "$GITHUB_ENV"
+          echo "THEOS_SRC=https://github.com/wocaoniubi123/theos" >> "$GITHUB_ENV"
+          echo "THEOS_PIN=958fea4f779943505b15b93c88bb4db8d97b346d" >> "$GITHUB_ENV"
           echo "SDKS_PIN=0222fd5413cf4b9af096f37b4621afa2688572f7" >> "$GITHUB_ENV"
 
       - name: Use cache
@@ -113,10 +116,13 @@ jobs:
           THEOS_DIR="${{ github.workspace }}/theos"
           if [ ! -d "$THEOS_DIR/.git" ]; then
             rm -rf "$THEOS_DIR"
-            git clone https://github.com/roothide/theos "$THEOS_DIR"
+            git clone "$THEOS_SRC" "$THEOS_DIR"
           fi
           git -C "$THEOS_DIR" fetch --tags --force origin
-          git -C "$THEOS_DIR" checkout --force "$THEOS_PIN"
+          if ! git -C "$THEOS_DIR" checkout --force "$THEOS_PIN"; then
+            echo "::warning::pinned commit $THEOS_PIN missing in $THEOS_SRC, fallback to upstream HEAD"
+            git -C "$THEOS_DIR" checkout --force origin/HEAD 2>/dev/null || git -C "$THEOS_DIR" checkout --force origin/main
+          fi
           git -C "$THEOS_DIR" submodule update --init --recursive
           mkdir -p "$THEOS_DIR/sdks"
           if [ -z "$(ls -A "$THEOS_DIR/sdks")" ]; then
