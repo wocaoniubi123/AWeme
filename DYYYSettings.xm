@@ -6064,7 +6064,22 @@ void showDYYYSettingsVC(UIViewController *rootVC, BOOL hasAgreed) {
       };
       [autoMessageItems addObject:manageFriendsItem];
 
+      // 功能区：一键已读（长按底部导航栏消息标签触发，见 DYYY.xm 的 AWENormalModeTabBar）
+      NSMutableArray<AWESettingItemModel *> *functionItems = [NSMutableArray array];
+      AWESettingItemModel *quickReadAllItem = [DYYYSettingsHelper
+          createSettingItem:@{
+              @"identifier" : @"DYYYEnableQuickReadAll",
+              @"title" : @"一键已读",
+              @"subTitle" : @"长按消息区一键已读消息",
+              @"detail" : @"",
+              @"imageName" : @"ic_msg_outlined_20",
+              @"cellType" : @37
+          }];
+      quickReadAllItem.isEnable = YES;
+      [functionItems addObject:quickReadAllItem];
+
       NSMutableArray *sections = [NSMutableArray array];
+      [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"功能区" items:functionItems]];
       [sections addObject:[DYYYSettingsHelper createSectionWithTitle:@"快捷分享" items:autoMessageItems]];
 
       // 自动续火花：选择好友 + 主开关 + 发送内容编辑框 + 发送测试（互关好友池复用「自动消息」抓取，

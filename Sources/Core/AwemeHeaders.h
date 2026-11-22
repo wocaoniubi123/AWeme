@@ -551,6 +551,8 @@ typedef NS_ENUM(NSUInteger, DYEdgeMode) {
 @property(nonatomic, assign, readonly) UITabBarController *yy_viewController;
 @property(retain, nonatomic) AWETabBarSkinContainerView *skinContainerView;
 - (void)initializeOriginalTabBarHeight;
+- (NSArray *)tabBarButtons;
+- (void)setTabBarButtons:(NSArray *)tabBarButtons;
 @end
 
 @interface AWEPlayInteractionListenFeedView : UIView

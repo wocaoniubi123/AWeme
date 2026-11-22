@@ -15252,6 +15252,65 @@ static Class tabBarButtonClass = nil;
     }
 }
 
+// 一键已读：给底部导航第 4 个按钮（消息）挂长按手势。
+// 不按标题文字判定 —— 用户可能把标签改成任意符号（DYYYMsgTitle），按 tabBarButtons 下标取最稳。
+%new
+- (void)dyyy_installQuickReadAllGesture {
+    if (!DYYYGetBool(@"DYYYEnableQuickReadAll")) {
+        return;
+    }
+    NSArray *buttons = [self tabBarButtons];
+    if (![buttons isKindOfClass:[NSArray class]] || buttons.count < 4) {
+        return;
+    }
+    UIView *messageButton = buttons[3];
+    if (![messageButton isKindOfClass:[UIView class]]) {
+        return;
+    }
+    static char kDYYYQuickReadAllGestureKey;
+    if (objc_getAssociatedObject(messageButton, &kDYYYQuickReadAllGestureKey)) {
+        return;
+    }
+    UILongPressGestureRecognizer *gesture = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(dyyy_handleQuickReadAllLongPress:)];
+    gesture.minimumPressDuration = 0.4;
+    [messageButton addGestureRecognizer:gesture];
+    objc_setAssociatedObject(messageButton, &kDYYYQuickReadAllGestureKey, gesture, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+%new
+- (void)dyyy_handleQuickReadAllLongPress:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateBegan) {
+        return;
+    }
+    if (!DYYYGetBool(@"DYYYEnableQuickReadAll")) {
+        return;
+    }
+    Class utilityClass = NSClassFromString(@"IESIMConversationUtility");
+    if (!utilityClass) {
+        return;
+    }
+    SEL friendsSelector = NSSelectorFromString(@"markAllFriendsMsgAsRead");
+    SEL strangerSelector = NSSelectorFromString(@"markAllStrangerMsgAsRead");
+    BOOL invoked = NO;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+    if ([utilityClass respondsToSelector:friendsSelector]) {
+        [utilityClass performSelector:friendsSelector];
+        invoked = YES;
+    }
+    if ([utilityClass respondsToSelector:strangerSelector]) {
+        [utilityClass performSelector:strangerSelector];
+        invoked = YES;
+    }
+#pragma clang diagnostic pop
+    if (!invoked) {
+        return;
+    }
+    UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+    [feedback prepare];
+    [feedback impactOccurred];
+}
+
 - (void)didMoveToWindow {
     %orig;
     if (self.window) {
@@ -15261,6 +15320,8 @@ static Class tabBarButtonClass = nil;
 
 - (void)layoutSubviews {
     %orig;
+
+    [self dyyy_installQuickReadAllGesture];
 
     if (originalTabBarHeight == kInvalidHeight) {
         NSLog(@"[DYYY] layoutSubviews: Fallback! originalTabBarHeight initialization triggered.");
