@@ -16722,6 +16722,7 @@ static void DYYYRemoveAppLifecycleObservers(void) {
 // 自动消息功能：续火花自动发送调度（实现见 DYYYAutoMessage.xm）
 @interface DYYYAutoMessageManager : NSObject
 + (void)scheduleAutoSparkOnLaunch;
++ (void)installAutoSparkDayObservers;
 @end
 
 %hook AppDelegate
@@ -16732,6 +16733,8 @@ static void DYYYRemoveAppLifecycleObservers(void) {
 
     // 自动续火花：开关开启时，启动后 3 秒对勾选好友自动发送
     [DYYYAutoMessageManager scheduleAutoSparkOnLaunch];
+    // 自动续火花：监听跨天与回到前台，处理「挂着过 0 点」和「后台跨天后切回」两种情况
+    [DYYYAutoMessageManager installAutoSparkDayObservers];
 
     updateGlobalTransparencyCache();
 

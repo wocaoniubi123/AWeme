@@ -454,6 +454,9 @@ static void DYYYAM_SetAvatar(NSString *url, UIImageView *iv) {
 + (void)markSparkSentTodayForFriend:(NSString *)uid;
 + (void)scheduleAutoSparkOnLaunch;
 + (void)autoSendSparkToSelectedFriends;
++ (BOOL)allSparkFriendsSentToday;
++ (void)tryAutoSparkIfNeeded;
++ (void)installAutoSparkDayObservers;
 @end
 
 @implementation DYYYAutoMessageManager
@@ -1120,6 +1123,75 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
 /// 自动续火花：对勾选的续火花好友执行自动发送（静默，不弹提示；命中禁止时间段则跳过）。
 + (void)autoSendSparkToSelectedFriends {
     [self performSparkSendSilent:YES];
+}
+
+/// 自动续火花：勾选好友今天是否已经全部发送过。
+/// 「禁用已发送判断」开关打开时返回 NO —— 那个开关本来就是强制重发用的，不能被这里提前拦掉。
++ (BOOL)allSparkFriendsSentToday {
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"DYYYAutoSparkSkipTodayCheck"]) {
+        return NO;
+    }
+    NSArray *friends = [[NSUserDefaults standardUserDefaults] objectForKey:kDYYYAutoSparkFriendsKey];
+    if (![friends isKindOfClass:[NSArray class]] || friends.count == 0) {
+        return NO;
+    }
+    for (NSDictionary *f in friends) {
+        if (![f isKindOfClass:[NSDictionary class]]) {
+            continue;
+        }
+        NSString *uid = f[@"uid"];
+        if (![uid isKindOfClass:[NSString class]] || uid.length == 0) {
+            uid = f[@"secUid"];
+        }
+        if (![uid isKindOfClass:[NSString class]] || uid.length == 0) {
+            continue;
+        }
+        if (![self hasSentSparkTodayForFriend:uid]) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
+/// 自动续火花：运行期补发判断（跨天 / 回到前台时调用）。
+/// 三条都满足才发：开关开着、今日未全部发完、当前不在禁止时段。
++ (void)tryAutoSparkIfNeeded {
+    NSNumber *enabled = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYSparkEnabled"];
+    if (![enabled isKindOfClass:[NSNumber class]] || ![enabled boolValue]) {
+        return;
+    }
+    if ([self allSparkFriendsSentToday]) {
+        return;
+    }
+    if ([self isInForbiddenTimeSlot]) {
+        return;
+    }
+    [self autoSendSparkToSelectedFriends];
+}
+
+/// 自动续火花：安装跨天 / 回到前台监听（幂等，重复调用只生效一次）。
+/// 跨天覆盖「App 开着过 0 点」；回到前台覆盖「后台被挂起跨天后切回」。
++ (void)installAutoSparkDayObservers {
+    static BOOL installed = NO;
+    if (installed) {
+        return;
+    }
+    installed = YES;
+    NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+    // 跨天：系统在日期翻转时发出，此刻取到的已是新日期
+    [center addObserverForName:NSCalendarDayChangedNotification
+                        object:nil
+                         queue:[NSOperationQueue mainQueue]
+                    usingBlock:^(NSNotification *note) {
+                      [DYYYAutoMessageManager tryAutoSparkIfNeeded];
+                    }];
+    // 回到前台：后台挂起期间收不到跨天通知，靠这里补
+    [center addObserverForName:UIApplicationDidBecomeActiveNotification
+                        object:nil
+                         queue:[NSOperationQueue mainQueue]
+                    usingBlock:^(NSNotification *note) {
+                      [DYYYAutoMessageManager tryAutoSparkIfNeeded];
+                    }];
 }
 
 /// 续火花私信发送核心（silent=YES 自动发送静默执行，silent=NO 发送测试弹提示）。
