@@ -1116,7 +1116,8 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         return;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [self autoSendSparkToSelectedFriends];
+        // 走统一入口：与跨天 / 回前台共用「同一天只尝试一次」去重标记
+        [self tryAutoSparkIfNeeded];
     });
 }
 
@@ -1166,6 +1167,16 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     if ([self isInForbiddenTimeSlot]) {
         return;
     }
+    // 同一天只尝试一次：记账是在发送成功 10 秒后才写入的，跨天通知与回到前台通知
+    // 挤在这个窗口内会各自看到「今天还没发」而重复发送。内存标记立即生效，不受延迟影响。
+    static NSString *attemptedDay = nil;
+    NSDateFormatter *dayFmt = [[NSDateFormatter alloc] init];
+    dayFmt.dateFormat = @"yyyy-MM-dd";
+    NSString *today = [dayFmt stringFromDate:[NSDate date]];
+    if ([attemptedDay isEqualToString:today]) {
+        return;
+    }
+    attemptedDay = [today copy];
     [self autoSendSparkToSelectedFriends];
 }
 
