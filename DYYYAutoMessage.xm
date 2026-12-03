@@ -1116,8 +1116,7 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
         return;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        // 走统一入口：与跨天 / 回前台共用「同一天只尝试一次」去重标记
-        [self tryAutoSparkIfNeeded];
+        [self autoSendSparkToSelectedFriends];
     });
 }
 
@@ -1167,16 +1166,6 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
     if ([self isInForbiddenTimeSlot]) {
         return;
     }
-    // 同一天只尝试一次：记账是在发送成功 10 秒后才写入的，跨天通知与回到前台通知
-    // 挤在这个窗口内会各自看到「今天还没发」而重复发送。内存标记立即生效，不受延迟影响。
-    static NSString *attemptedDay = nil;
-    NSDateFormatter *dayFmt = [[NSDateFormatter alloc] init];
-    dayFmt.dateFormat = @"yyyy-MM-dd";
-    NSString *today = [dayFmt stringFromDate:[NSDate date]];
-    if ([attemptedDay isEqualToString:today]) {
-        return;
-    }
-    attemptedDay = [today copy];
     [self autoSendSparkToSelectedFriends];
 }
 
@@ -1331,21 +1320,28 @@ static __weak id gDYYYLiveAWE = nil;   // 抖音真实持有的 AWERelationListD
                 @try { [model setValue:textMsg forKey:@"originSendMessage"]; } @catch (NSException *e) {}
 
                 // sendMessage: 头文件无声明，用 performSelector 调用（pragma 忽略 ARC 泄漏警告）
+                // 返回值就是受理结果：真机实测 2026-12-04，正常受理返回 UUID 字符串，
+                // 会话 ID 非法时返回 nil；裸建 sender 被拒时返回空字符串（2026-09-07 记录）。
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-                [sender performSelector:NSSelectorFromString(@"sendMessage:") withObject:model];
+                id sendResult = [sender performSelector:NSSelectorFromString(@"sendMessage:") withObject:model];
 #pragma clang diagnostic pop
+
+                BOOL accepted = [sendResult isKindOfClass:[NSString class]] && [(NSString *)sendResult length] > 0;
+                if (!accepted) {
+                    // 服务器未受理：不记账，下次触发仍可重发
+                    [failNames addObject:nickname];
+                    [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"发送失败", @"statusColor" : failColor}];
+                    continue;
+                }
+
                 sentCount++;
                 // 记录该好友本次发送的消息（下次发送时排除避免连续重复）
                 DYYYAMRecordSparkMessage(uid, text);
                 [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"发送成功", @"statusColor" : successColor}];
-                // 记账延迟 10 秒：sendMessage: 是异步入队的，调用返回 ≠ 送达。立即记账会把
-                // “入队后实际发送失败”也记为今日已发送，导致当天无法重发（含发送测试）。
-                // 延迟到发送落定后再写；App 提前退出未记账时隔天可再发（续火花场景宁多勿少）。
-                NSString *sparkSentUid = [uid copy];
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    [DYYYAutoMessageManager markSparkSentTodayForFriend:sparkSentUid];
-                });
+                // 受理成功立即记账：原来延迟 10 秒写，那 10 秒内进程重启会丢掉记账，
+                // 导致「今天已发」查不到而重复发送。立即落盘后跨进程检查都能读到。
+                [self markSparkSentTodayForFriend:uid];
             } @catch (NSException *e) {
                 [failNames addObject:nickname];
                 [statusRows addObject:@{@"nickname" : nickname, @"remark" : ([f[@"remark"] isKindOfClass:[NSString class]] ? f[@"remark"] : @""), @"avatar" : ([f[@"avatar"] isKindOfClass:[NSString class]] ? f[@"avatar"] : @""), @"statusText" : @"发送失败", @"statusColor" : failColor}];
