@@ -16006,6 +16006,34 @@ static Class tabBarButtonClass = nil;
 
 %end
 
+static char kDYYYVideoFillChainKey;
+
+// 全屏开启时详情页底部 83pt 的评论输入条是透明的（之前已清背景），
+// 没有内容盖住时会露出页面黑底。把窗口/根视图底色设成“视频背景色”兜底，
+// 让底部与视频上下的空白底色一致。
+static void DYYYApplyVideoBottomFillColor(void) {
+    NSString *colorHex = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYVideoBGColor"];
+    if (colorHex.length == 0) {
+        return;
+    }
+    UIColor *color = [DYYYUtils colorFromSchemeHexString:colorHex targetWidth:[UIScreen mainScreen].bounds.size.width];
+    if (!color) {
+        return;
+    }
+    UIApplication *app = UIApplication.sharedApplication;
+    UIWindow *window = app ? app.keyWindow : nil;
+    if (!window) {
+        return;
+    }
+    if (![window.backgroundColor isEqual:color]) {
+        window.backgroundColor = color;
+    }
+    UIView *rootView = window.rootViewController.view;
+    if (rootView && ![rootView.backgroundColor isEqual:color]) {
+        rootView.backgroundColor = color;
+    }
+}
+
 %hook UIView
 
 - (void)setHidden:(BOOL)hidden {
@@ -16150,6 +16178,58 @@ static Class tabBarButtonClass = nil;
     if (!enableBlur && !enableFS) {
         %orig(frame);
         return;
+    }
+
+    // 全屏开启时：详情页视频容器链（TTPlayerView 及上面 3 层）拉到屏幕高，
+    // 让视频画面/视频背景色延伸到底部，透明评论输入条下面不再是黑底。
+    if (enableFS) {
+        Class ttPlayerClass = %c(TTPlayerView);
+        Class detailTableClass = %c(AWEAwemeDetailTableView);
+        CGFloat screenHeight = CGRectGetHeight([UIScreen mainScreen].bounds);
+        BOOL isVideoChain = NO;
+        if (ttPlayerClass && [self isKindOfClass:ttPlayerClass]) {
+            BOOL inDetail = NO;
+            for (UIView *a = self.superview; a; a = a.superview) {
+                if (detailTableClass && [a isKindOfClass:detailTableClass]) {
+                    inDetail = YES;
+                    break;
+                }
+            }
+            if (inDetail) {
+                UIView *p = self.superview;
+                for (int i = 0; i < 3 && p; i++) {
+                    objc_setAssociatedObject(p, &kDYYYVideoFillChainKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    p.clipsToBounds = NO;
+                    if (screenHeight > 0 && p.frame.size.height < screenHeight) {
+                        CGRect parentFrame = p.frame;
+                        parentFrame.size.height = screenHeight;
+                        parentFrame.origin.y = 0;
+                        p.frame = parentFrame;
+                    }
+                    p = p.superview;
+                }
+                isVideoChain = YES;
+            }
+        } else if (objc_getAssociatedObject(self, &kDYYYVideoFillChainKey)) {
+            isVideoChain = YES;
+        }
+        if (isVideoChain) {
+            if (screenHeight > 0 && frame.size.height < screenHeight) {
+                frame.size.height = screenHeight;
+                frame.origin.y = 0;
+            }
+            UIView *clip = self;
+            for (int i = 0; i < 10 && clip; i++) {
+                if (clip.clipsToBounds) {
+                    clip.clipsToBounds = NO;
+                }
+                if (detailTableClass && [clip isKindOfClass:detailTableClass]) {
+                    break;
+                }
+                clip = clip.superview;
+            }
+            DYYYApplyVideoBottomFillColor();
+        }
     }
 
     UIViewController *vc = [DYYYUtils firstAvailableViewControllerFromView:self];
