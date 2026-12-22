@@ -16196,8 +16196,10 @@ static void DYYYApplyVideoBottomFillColor(void) {
                 }
             }
             if (inDetail) {
+                // 只处理 frame-based 的父容器（d1/d2）；再上一层 d3 归 Auto Layout 管，
+                // 强改会被约束引擎拉回 761，来回拉扯导致布局时好时坏。
                 UIView *p = self.superview;
-                for (int i = 0; i < 3 && p; i++) {
+                for (int i = 0; i < 2 && p; i++) {
                     objc_setAssociatedObject(p, &kDYYYVideoFillChainKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
                     p.clipsToBounds = NO;
                     if (screenHeight > 0 && p.frame.size.height < screenHeight) {
@@ -16207,6 +16209,10 @@ static void DYYYApplyVideoBottomFillColor(void) {
                         p.frame = parentFrame;
                     }
                     p = p.superview;
+                }
+                // 再上一层（Auto Layout 的 UIView）只关裁剪、不动 frame
+                if (p) {
+                    p.clipsToBounds = NO;
                 }
                 isVideoChain = YES;
             }
