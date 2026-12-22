@@ -17416,9 +17416,9 @@ static void DYYYRemoveAppLifecycleObservers(void) {
     // 全屏开启时该列表的行高缓存可能停在旧值（844），而 delegate 已返回 761，
     // contentOffset 仍按 761 算 → 画面错位约 83pt（实测 2026-12-22）。
     // 进入窗口后延迟让表格重算一次行高即可恢复。
-    __weak typeof(self) weakSelf = self;
+    __weak __typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-      __strong typeof(weakSelf) strongSelf = weakSelf;
+      __strong __typeof(weakSelf) strongSelf = weakSelf;
       if (strongSelf.window) {
           [strongSelf reloadData];
       }
