@@ -7652,14 +7652,6 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
 
 %group AutoPlay
 
-%hook AWEAwemeDetailTableViewController
-
-- (BOOL)hasIphoneAutoPlaySwitch {
-    return YES;
-}
-
-%end
-
 %hook AWEAwemeDetailContainerPlayControlConfig
 
 - (BOOL)enableUserProfilePostAutoPlay {
@@ -16006,93 +15998,6 @@ static Class tabBarButtonClass = nil;
 
 %end
 
-static char kDYYYVideoFillChainKey;
-
-// 只对“当前这一行”（cell 顶部 = table 的 contentOffset）的视频容器做拉高。
-// 不加这个限制，相邻 cell 的视频也都会变 844、互相重叠，会出现黑线并且返回首页时布局乱。
-static BOOL DYYYIsCurrentDetailVideoView(UIView *view) {
-    UITableView *table = nil;
-    UIView *cellView = nil;
-    for (UIView *a = view; a; a = a.superview) {
-        if (!cellView && [a isKindOfClass:[UITableViewCell class]]) {
-            cellView = a;
-        }
-        Class detailTableClass = %c(AWEAwemeDetailTableView);
-        if (detailTableClass && [a isKindOfClass:detailTableClass]) {
-            table = (UITableView *)a;
-            break;
-        }
-    }
-    if (!table || !cellView) {
-        return NO;
-    }
-    CGFloat top = table.contentOffset.y;
-    CGFloat viewH = CGRectGetHeight(table.bounds);
-    for (UITableViewCell *c in table.visibleCells) {
-        if ((UIView *)c != cellView) {
-            continue;
-        }
-        CGFloat cy = CGRectGetMinY(c.frame);
-        CGFloat visible = MIN(cy + CGRectGetHeight(c.frame), top + viewH) - MAX(cy, top);
-        if (viewH > 0 && visible >= viewH * 0.5) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
-// 全屏时详情页根部有一张铺满屏幕的 UIImageView（评论空态背景图/黄图），会盖住评论输入条和视频底部。
-// 藏掉它，透明评论条下面透出的才是视频/视频背景色。
-static void DYYYHideDetailFullScreenImageView(UIView *anyViewInDetail) {
-    UIView *root = nil;
-    for (UIView *a = anyViewInDetail; a; a = a.superview) {
-        Class detailTableClass = %c(AWEAwemeDetailTableView);
-        if (detailTableClass && [a isKindOfClass:detailTableClass]) {
-            root = a.superview;
-            break;
-        }
-    }
-    if (!root) {
-        return;
-    }
-    CGFloat screenHeight = CGRectGetHeight([UIScreen mainScreen].bounds);
-    for (UIView *sub in root.subviews) {
-        if ([sub isKindOfClass:[UIImageView class]] &&
-            fabs(CGRectGetHeight(sub.frame) - screenHeight) < 1.0 &&
-            fabs(CGRectGetMinY(sub.frame)) < 1.0) {
-            if (!sub.hidden) {
-                sub.hidden = YES;
-            }
-        }
-    }
-}
-
-// 全屏开启时详情页底部 83pt 的评论输入条是透明的（之前已清背景），
-// 没有内容盖住时会露出页面黑底。把窗口/根视图底色设成“视频背景色”兜底，
-// 让底部与视频上下的空白底色一致。
-static void DYYYApplyVideoBottomFillColor(void) {
-    NSString *colorHex = [[NSUserDefaults standardUserDefaults] objectForKey:@"DYYYVideoBGColor"];
-    if (colorHex.length == 0) {
-        return;
-    }
-    UIColor *color = [DYYYUtils colorFromSchemeHexString:colorHex targetWidth:[UIScreen mainScreen].bounds.size.width];
-    if (!color) {
-        return;
-    }
-    UIApplication *app = UIApplication.sharedApplication;
-    UIWindow *window = app ? app.keyWindow : nil;
-    if (!window) {
-        return;
-    }
-    if (![window.backgroundColor isEqual:color]) {
-        window.backgroundColor = color;
-    }
-    UIView *rootView = window.rootViewController.view;
-    if (rootView && ![rootView.backgroundColor isEqual:color]) {
-        rootView.backgroundColor = color;
-    }
-}
-
 %hook UIView
 
 - (void)setHidden:(BOOL)hidden {
@@ -16248,74 +16153,6 @@ static void DYYYApplyVideoBottomFillColor(void) {
     if (!enableBlur && !enableFS) {
         %orig(frame);
         return;
-    }
-
-    // 全屏开启时：详情页视频容器链（TTPlayerView 及上面 3 层）拉到屏幕高，
-    // 让视频画面/视频背景色延伸到底部，透明评论输入条下面不再是黑底。
-    if (enableFS) {
-        Class ttPlayerClass = %c(TTPlayerView);
-        Class detailTableClass = %c(AWEAwemeDetailTableView);
-        CGFloat screenHeight = CGRectGetHeight([UIScreen mainScreen].bounds);
-        BOOL isVideoChain = NO;
-        if (ttPlayerClass && [self isKindOfClass:ttPlayerClass]) {
-            BOOL inDetail = NO;
-            for (UIView *a = self.superview; a; a = a.superview) {
-                if (detailTableClass && [a isKindOfClass:detailTableClass]) {
-                    inDetail = YES;
-                    break;
-                }
-            }
-            if (inDetail && DYYYIsCurrentDetailVideoView(self)) {
-                // 只处理 frame-based 的父容器（d1/d2）；再上一层 d3 归 Auto Layout 管，
-                // 强改会被约束引擎拉回 761，来回拉扯导致布局时好时坏。
-                UIView *p = self.superview;
-                for (int i = 0; i < 2 && p; i++) {
-                    objc_setAssociatedObject(p, &kDYYYVideoFillChainKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                    p.clipsToBounds = NO;
-                    if (screenHeight > 0 && p.frame.size.height < screenHeight) {
-                        CGRect parentFrame = p.frame;
-                        parentFrame.size.height = screenHeight;
-                        parentFrame.origin.y = 0;
-                        p.frame = parentFrame;
-                    }
-                    p = p.superview;
-                }
-                // 再上一层（Auto Layout 的 UIView）只关裁剪、不动 frame
-                if (p) {
-                    p.clipsToBounds = NO;
-                }
-                isVideoChain = YES;
-            } else if (inDetail) {
-                // 不是当前行：清掉之前打的标记，不再拉高它的容器（避免相邻视频重叠）
-                UIView *q = self.superview;
-                for (int i = 0; i < 2 && q; i++) {
-                    if (objc_getAssociatedObject(q, &kDYYYVideoFillChainKey)) {
-                        objc_setAssociatedObject(q, &kDYYYVideoFillChainKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                    }
-                    q = q.superview;
-                }
-            }
-        } else if (objc_getAssociatedObject(self, &kDYYYVideoFillChainKey)) {
-            isVideoChain = YES;
-        }
-        if (isVideoChain) {
-            if (screenHeight > 0 && frame.size.height < screenHeight) {
-                frame.size.height = screenHeight;
-                frame.origin.y = 0;
-            }
-            UIView *clip = self;
-            for (int i = 0; i < 10 && clip; i++) {
-                if (clip.clipsToBounds) {
-                    clip.clipsToBounds = NO;
-                }
-                if (detailTableClass && [clip isKindOfClass:detailTableClass]) {
-                    break;
-                }
-                clip = clip.superview;
-            }
-            DYYYApplyVideoBottomFillColor();
-            DYYYHideDetailFullScreenImageView(self);
-        }
     }
 
     UIViewController *vc = [DYYYUtils firstAvailableViewControllerFromView:self];
@@ -16536,6 +16373,18 @@ static void DYYYApplyVideoBottomFillColor(void) {
         }
     }
 
+    // 上游 3.0.2 / yxh41 v2.4-34 的两条 guard：
+    // 1) 父容器已经是全屏高 → 直接按全高；
+    // 2) 父容器已经比屏幕矮一个底栏（底栏在容器外面）→ 不能再减一次，否则文案/按钮会悬空 83pt。
+    CGFloat screenHeightForFull = [UIScreen mainScreen].bounds.size.height;
+    if (!useFullHeight && superviewHeight >= screenHeightForFull - 1.0) {
+        useFullHeight = YES;
+    }
+    if (!useFullHeight && gCurrentTabBarHeight > 0 &&
+        screenHeightForFull - superviewHeight >= gCurrentTabBarHeight - 1.0) {
+        useFullHeight = YES;
+    }
+
     if (useFullHeight) {
         frame.size.height = superviewHeight;
     } else {
@@ -16731,24 +16580,6 @@ static void DYYYApplyVideoBottomFillColor(void) {
 static char kDYYYFeedTableOriginalHeightGapKey;
 static char kDYYYFeedTableFullScreenAppliedKey;
 
-// 在 feed cell 里找 TTPlayerView（“返回推荐页后偶发 cell 还是 761”的修复用）
-static UIView *DYYYFindTTPlayerViewInView(UIView *root) {
-    Class ttClass = %c(TTPlayerView);
-    if (!ttClass || !root) {
-        return nil;
-    }
-    if ([root isKindOfClass:ttClass]) {
-        return root;
-    }
-    for (UIView *sub in root.subviews) {
-        UIView *found = DYYYFindTTPlayerViewInView(sub);
-        if (found) {
-            return found;
-        }
-    }
-    return nil;
-}
-
 %hook AWEFeedTableView
 - (void)layoutSubviews {
     %orig;
@@ -16759,15 +16590,6 @@ static UIView *DYYYFindTTPlayerViewInView(UIView *root) {
     }
 
     BOOL enableFullScreen = DYYYGetBool(@"DYYYEnableFullScreen");
-    if (enableFullScreen) {
-        // 首页 feed 的滚动指示条（381×3、黑色35%，在下滑时 alpha 变 1）就是进度条下面那条黑线。
-        // #142 只关了详情页表格的滚动条，首页的 AWEFeedTableView 没关，这里补上。
-        UIScrollView *feedScroll = (UIScrollView *)self;
-        if (feedScroll.showsVerticalScrollIndicator || feedScroll.showsHorizontalScrollIndicator) {
-            feedScroll.showsVerticalScrollIndicator = NO;
-            feedScroll.showsHorizontalScrollIndicator = NO;
-        }
-    }
     BOOL fullScreenApplied = [objc_getAssociatedObject(self, &kDYYYFeedTableFullScreenAppliedKey) boolValue];
     CGFloat superviewHeight = CGRectGetHeight(superview.bounds);
 
@@ -16798,42 +16620,39 @@ static UIView *DYYYFindTTPlayerViewInView(UIView *root) {
         frame.size.height = superviewHeight;
         self.frame = frame;
     }
+}
+%end
 
-    // 从主页视频返回推荐页后，偶发有一个 feed cell 还是 761（实测它的 TTPlayerView 容器链全停在 761）→
-    // 行高 761 和分页 844 对不上，卡在两页中间。把这种可见 cell 的视频容器链补拉到屏幕高、放开裁剪。
-    CGFloat screenH = CGRectGetHeight([UIScreen mainScreen].bounds);
-    if (screenH > 0) {
-        UITableView *feedTable = (UITableView *)self;
-        for (UITableViewCell *cell in feedTable.visibleCells) {
-            if (fabs(CGRectGetHeight(cell.frame) - screenH) < 1.0) {
-                continue;
-            }
-            UIView *tt = DYYYFindTTPlayerViewInView(cell);
-            if (!tt) {
-                continue;
-            }
-            UIView *p = tt;
-            for (int i = 0; i < 4 && p; i++) {
-                if (i > 0) {
-                    p.clipsToBounds = NO;
-                }
-                CGRect f = p.frame;
-                f.origin.y = 0;
-                f.size.height = screenH;
-                p.frame = f;
-                p = p.superview;
-            }
-            while (p) {
-                p.clipsToBounds = NO;
-                if (p == (UIView *)cell) {
-                    break;
-                }
-                p = p.superview;
+// 上游 yxh41 v2.4-30/32：首页 feed 的行高原本返回 761（=844−83），但分页按 844 吸附 →
+// 每页多滚 83 累积漂移、卡在两页中间。全屏时让 feed 表的 heightForRowAtIndexPath 直接返回表高。
+// 只对首页 feed 的 AWEFeedTableView 生效（别碰详情/短剧等其他表）。
+%group DYYYFeedRowHeightGroup
+
+%hook BSTTableViewDelegateOptProxy
+
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (DYYYGetBool(@"DYYYEnableFullScreen") && tableView) {
+        Class feedTableClass = %c(AWEFeedTableView);
+        if (feedTableClass && [tableView isKindOfClass:feedTableClass]) {
+            CGFloat screenH = CGRectGetHeight([UIScreen mainScreen].bounds);
+            CGFloat tableH = CGRectGetHeight(tableView.frame);
+            if (screenH > 0 && fabs(tableH - screenH) < 1.0) {
+                return tableH;
             }
         }
     }
+    return %orig;
 }
+
 %end
+
+%end
+
+%ctor {
+    if (objc_getClass("BSTTableViewDelegateOptProxy")) {
+        %init(DYYYFeedRowHeightGroup);
+    }
+}
 
 %hook AWEFeedTableViewCell
 - (void)prepareForReuse {
@@ -17648,9 +17467,6 @@ static void DYYYRemoveAppLifecycleObservers(void) {
 
 - (void)setFrame:(CGRect)frame {
     if (DYYYGetBool(@"DYYYEnableFullScreen")) {
-        // 全屏时关掉滚动条：clipsToBounds 放开后滚动指示条会在进度条下面露一条黑线（滑动时出现）。
-        self.showsVerticalScrollIndicator = NO;
-        self.showsHorizontalScrollIndicator = NO;
         CGFloat screenHeight = [UIScreen mainScreen].bounds.size.height;
 
         CGFloat remainder = fmod(frame.size.height, screenHeight);
@@ -17659,34 +17475,6 @@ static void DYYYRemoveAppLifecycleObservers(void) {
         }
     }
     %orig(frame);
-}
-
-- (void)didMoveToWindow {
-    %orig;
-    if (!DYYYGetBool(@"DYYYEnableFullScreen") || !self.window) {
-        return;
-    }
-    // 全屏时关掉滚动条（同 setFrame 里）。
-    self.showsVerticalScrollIndicator = NO;
-    self.showsHorizontalScrollIndicator = NO;
-    // #128 的 reloadData 能压住行高缓存错位，但重建 cell 会打断刚起播的视频（#142 已删）。
-    // 改用 beginUpdates/endUpdates：让表重新询问行高、不重建 cell，避免打断播放。
-    // 立刻先刷一次（不等 0.35s，否则第一帧错位、之后才“从底部升上来”），0.35s 再兜底一次。
-    __weak __typeof(self) weakSelf = self;
-    dispatch_async(dispatch_get_main_queue(), ^{
-      __strong __typeof(weakSelf) strongSelf = weakSelf;
-      if (strongSelf.window) {
-          [strongSelf beginUpdates];
-          [strongSelf endUpdates];
-      }
-    });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-      __strong __typeof(weakSelf) strongSelf = weakSelf;
-      if (strongSelf.window) {
-          [strongSelf beginUpdates];
-          [strongSelf endUpdates];
-      }
-    });
 }
 
 %end
