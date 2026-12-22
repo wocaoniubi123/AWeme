@@ -7648,14 +7648,6 @@ static NSArray<NSString *> *dyyy_qualityRank = nil;
 
 %group AutoPlay
 
-%hook AWEAwemeDetailTableViewController
-
-- (BOOL)hasIphoneAutoPlaySwitch {
-    return YES;
-}
-
-%end
-
 %hook AWEAwemeDetailContainerPlayControlConfig
 
 - (BOOL)enableUserProfilePostAutoPlay {
@@ -16585,6 +16577,37 @@ static char kDYYYFeedTableFullScreenAppliedKey;
 }
 %end
 
+// 上游 yxh41 v2.4-30/32：首页 feed 的行高原本返回 761（=844−83），但分页按 844 吸附 →
+// 每页多滚 83 累积漂移、卡在两页中间。全屏时让 feed 表的 heightForRowAtIndexPath 直接返回表高。
+// 只对首页 feed 的 AWEFeedTableView 生效（别碰详情/短剧等其他表）。
+%group DYYYFeedRowHeightGroup
+
+%hook BSTTableViewDelegateOptProxy
+
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (DYYYGetBool(@"DYYYEnableFullScreen") && tableView) {
+        Class feedTableClass = %c(AWEFeedTableView);
+        if (feedTableClass && [tableView isKindOfClass:feedTableClass]) {
+            CGFloat screenH = CGRectGetHeight([UIScreen mainScreen].bounds);
+            CGFloat tableH = CGRectGetHeight(tableView.frame);
+            if (screenH > 0 && fabs(tableH - screenH) < 1.0) {
+                return tableH;
+            }
+        }
+    }
+    return %orig;
+}
+
+%end
+
+%end
+
+%ctor {
+    if (objc_getClass("BSTTableViewDelegateOptProxy")) {
+        %init(DYYYFeedRowHeightGroup);
+    }
+}
+
 %hook AWEFeedTableViewCell
 - (void)prepareForReuse {
     if (hideButton && hideButton.isElementsHidden) {
@@ -17393,6 +17416,82 @@ static void DYYYRemoveAppLifecycleObservers(void) {
 }
 
 %end
+
+// ===== 移植自上游 huami1314/DYYY 3.0.2 / yxh41/DYYY v2.4-24~26：详情页全屏行高/翻页基准 =====
+// 详情页的行高/翻页偏移基准来自 fixedCellHeight（= 表高）以及 originalTableViewHeight / normalHeight 等。
+// 全屏把表拉到屏高后这些基准还停在“屏高-底栏” → 行高与表高不一致 → 每页漂 83 累计。
+// 全屏时把这些基准改成屏高（仅当传来的值是“一页但明显小于屏高”才改，其它原样）。
+static CGFloat DYYYDetailFullCellHeight(CGFloat orig) {
+    if (!DYYYGetBool(@"DYYYEnableFullScreen")) {
+        return orig;
+    }
+    CGFloat screenH = CGRectGetHeight([UIScreen mainScreen].bounds);
+    if (orig > 200.0 && orig < screenH - 1.0) {
+        return screenH;
+    }
+    return orig;
+}
+
+%group DYYYDetailHeightGroup
+
+%hook AWEAwemeDetailTableViewController
+- (CGFloat)fixedCellHeight {
+    return DYYYDetailFullCellHeight(%orig);
+}
+%end
+
+%hook AWEDetailFeedScrollDelegateContainer
+- (CGFloat)fixedCellHeight {
+    return DYYYDetailFullCellHeight(%orig);
+}
+%end
+
+%hook AWEUserProfileAdDataLayer
+- (CGFloat)originalTableViewHeight {
+    return DYYYDetailFullCellHeight(%orig);
+}
+- (void)setOriginalTableViewHeight:(CGFloat)height {
+    %orig(DYYYDetailFullCellHeight(height));
+}
+%end
+
+%hook AWEUserProFileAdVideoDataController
+- (CGFloat)originalTableViewHeight {
+    return DYYYDetailFullCellHeight(%orig);
+}
+- (void)updateOriginalTableViewHeight:(CGFloat)height {
+    %orig(DYYYDetailFullCellHeight(height));
+}
+%end
+
+%hook AWELivePostWorkLiveCardLayoutController
+- (CGFloat)originalTableViewHeight {
+    return DYYYDetailFullCellHeight(%orig);
+}
+- (void)setOriginalTableViewHeight:(CGFloat)height {
+    %orig(DYYYDetailFullCellHeight(height));
+}
+%end
+
+%hook AWELivePostWorkLiveCardLayoutDataLayer
+- (CGFloat)normalHeight {
+    return DYYYDetailFullCellHeight(%orig);
+}
+- (CGFloat)originalTableViewHeight {
+    return DYYYDetailFullCellHeight(%orig);
+}
+- (void)setOriginalTableViewHeight:(CGFloat)height {
+    %orig(DYYYDetailFullCellHeight(height));
+}
+%end
+
+%end
+
+%ctor {
+    if (objc_getClass("AWEAwemeDetailTableViewController") || objc_getClass("AWEDetailFeedScrollDelegateContainer")) {
+        %init(DYYYDetailHeightGroup);
+    }
+}
 
 %hook AWEAwemeDetailTableView
 
