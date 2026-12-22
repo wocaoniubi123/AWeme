@@ -16803,7 +16803,8 @@ static UIView *DYYYFindTTPlayerViewInView(UIView *root) {
     // 行高 761 和分页 844 对不上，卡在两页中间。把这种可见 cell 的视频容器链补拉到屏幕高、放开裁剪。
     CGFloat screenH = CGRectGetHeight([UIScreen mainScreen].bounds);
     if (screenH > 0) {
-        for (UITableViewCell *cell in self.visibleCells) {
+        UITableView *feedTable = (UITableView *)self;
+        for (UITableViewCell *cell in feedTable.visibleCells) {
             if (fabs(CGRectGetHeight(cell.frame) - screenH) < 1.0) {
                 continue;
             }
