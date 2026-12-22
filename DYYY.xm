@@ -17547,6 +17547,9 @@ static void DYYYRemoveAppLifecycleObservers(void) {
 
 - (void)setFrame:(CGRect)frame {
     if (DYYYGetBool(@"DYYYEnableFullScreen")) {
+        // 全屏时关掉滚动条：clipsToBounds 放开后滚动指示条会在进度条下面露一条黑线（滑动时出现）。
+        self.showsVerticalScrollIndicator = NO;
+        self.showsHorizontalScrollIndicator = NO;
         CGFloat screenHeight = [UIScreen mainScreen].bounds.size.height;
 
         CGFloat remainder = fmod(frame.size.height, screenHeight);
@@ -17562,16 +17565,11 @@ static void DYYYRemoveAppLifecycleObservers(void) {
     if (!DYYYGetBool(@"DYYYEnableFullScreen") || !self.window) {
         return;
     }
-    // 全屏开启时该列表的行高缓存可能停在旧值（844），而 delegate 已返回 761，
-    // contentOffset 仍按 761 算 → 画面错位约 83pt（实测 2026-12-22）。
-    // 进入窗口后延迟让表格重算一次行高即可恢复。
-    __weak __typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-      __strong __typeof(weakSelf) strongSelf = weakSelf;
-      if (strongSelf.window) {
-          [strongSelf reloadData];
-      }
-    });
+    // 原来这里 0.35s 后会 reloadData 修行高缓存错位，但它会打断刚起播的视频
+    //（从主页点开视频第一次卡住/画面停滞）。已移除。
+    // 全屏时关掉滚动条（同 setFrame 里）。
+    self.showsVerticalScrollIndicator = NO;
+    self.showsHorizontalScrollIndicator = NO;
 }
 
 %end
