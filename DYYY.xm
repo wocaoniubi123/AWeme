@@ -17614,11 +17614,19 @@ static void DYYYRemoveAppLifecycleObservers(void) {
     if (!DYYYGetBool(@"DYYYEnableFullScreen") || !self.window) {
         return;
     }
-    // 原来这里 0.35s 后会 reloadData 修行高缓存错位，但它会打断刚起播的视频
-    //（从主页点开视频第一次卡住/画面停滞）。已移除。
     // 全屏时关掉滚动条（同 setFrame 里）。
     self.showsVerticalScrollIndicator = NO;
     self.showsHorizontalScrollIndicator = NO;
+    // #128 的 reloadData 能压住行高缓存错位，但重建 cell 会打断刚起播的视频（#142 已删）。
+    // 改用 beginUpdates/endUpdates：让表重新询问行高、不重建 cell，避免打断播放。
+    __weak __typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      __strong __typeof(weakSelf) strongSelf = weakSelf;
+      if (strongSelf.window) {
+          [strongSelf beginUpdates];
+          [strongSelf endUpdates];
+      }
+    });
 }
 
 %end
