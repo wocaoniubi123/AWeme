@@ -16008,6 +16008,37 @@ static Class tabBarButtonClass = nil;
 
 static char kDYYYVideoFillChainKey;
 
+// 只对“当前这一行”（cell 顶部 = table 的 contentOffset）的视频容器做拉高。
+// 不加这个限制，相邻 cell 的视频也都会变 844、互相重叠，会出现黑线并且返回首页时布局乱。
+static BOOL DYYYIsCurrentDetailVideoView(UIView *view) {
+    UITableView *table = nil;
+    UIView *cellView = nil;
+    for (UIView *a = view; a; a = a.superview) {
+        if (!cellView && [a isKindOfClass:[UITableViewCell class]]) {
+            cellView = a;
+        }
+        Class detailTableClass = %c(AWEAwemeDetailTableView);
+        if (detailTableClass && [a isKindOfClass:detailTableClass]) {
+            table = (UITableView *)a;
+            break;
+        }
+    }
+    if (!table || !cellView) {
+        return NO;
+    }
+    CGFloat top = table.contentOffset.y;
+    for (UITableViewCell *c in table.visibleCells) {
+        if ((UIView *)c != cellView) {
+            continue;
+        }
+        CGFloat y = CGRectGetMinY(c.frame);
+        if (y <= top + 1.0 && y + CGRectGetHeight(c.frame) > top + 1.0) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 // 全屏开启时详情页底部 83pt 的评论输入条是透明的（之前已清背景），
 // 没有内容盖住时会露出页面黑底。把窗口/根视图底色设成“视频背景色”兜底，
 // 让底部与视频上下的空白底色一致。
@@ -16195,7 +16226,7 @@ static void DYYYApplyVideoBottomFillColor(void) {
                     break;
                 }
             }
-            if (inDetail) {
+            if (inDetail && DYYYIsCurrentDetailVideoView(self)) {
                 // 只处理 frame-based 的父容器（d1/d2）；再上一层 d3 归 Auto Layout 管，
                 // 强改会被约束引擎拉回 761，来回拉扯导致布局时好时坏。
                 UIView *p = self.superview;
@@ -16215,6 +16246,15 @@ static void DYYYApplyVideoBottomFillColor(void) {
                     p.clipsToBounds = NO;
                 }
                 isVideoChain = YES;
+            } else if (inDetail) {
+                // 不是当前行：清掉之前打的标记，不再拉高它的容器（避免相邻视频重叠）
+                UIView *q = self.superview;
+                for (int i = 0; i < 2 && q; i++) {
+                    if (objc_getAssociatedObject(q, &kDYYYVideoFillChainKey)) {
+                        objc_setAssociatedObject(q, &kDYYYVideoFillChainKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    }
+                    q = q.superview;
+                }
             }
         } else if (objc_getAssociatedObject(self, &kDYYYVideoFillChainKey)) {
             isVideoChain = YES;
