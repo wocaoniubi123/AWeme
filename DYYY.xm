@@ -11286,6 +11286,8 @@ static void DYYYLiveDurationInstallFromInnerFeedCell(id cell) {
 }
 %end
 
+static CGFloat DYYYDetailFullCellHeight(CGFloat orig);
+
 // 主页状态栏
 %hook AWEAwemeDetailTableViewController
 - (BOOL)prefersStatusBarHidden {
@@ -11300,6 +11302,11 @@ static void DYYYLiveDurationInstallFromInnerFeedCell(id cell) {
         return %orig;
     }
     return NO;
+}
+
+// 上游 huami 3.0.2 / yxh41 v2.4-24：全屏时详情页行高基准拉到屏高
+- (CGFloat)fixedCellHeight {
+    return DYYYDetailFullCellHeight(%orig);
 }
 %end
 
@@ -17445,12 +17452,6 @@ static CGFloat DYYYDetailFullCellHeight(CGFloat orig) {
 }
 
 %group DYYYDetailHeightGroup
-
-%hook AWEAwemeDetailTableViewController
-- (CGFloat)fixedCellHeight {
-    return DYYYDetailFullCellHeight(%orig);
-}
-%end
 
 %hook AWEDetailFeedScrollDelegateContainer
 - (CGFloat)fixedCellHeight {
