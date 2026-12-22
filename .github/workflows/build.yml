@@ -147,21 +147,21 @@ jobs:
 
       - name: Build Rootful
         run: |
-          make package SCHEME=rootful FINALPACKAGE=1 -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+          make package SCHEME=rootful FINALPACKAGE=1 SDKVERSION=16.5 -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
           for f in packages/*.deb; do
             [ -f "$f" ] && [[ "$f" != *"-root"*".deb" ]] && mv "$f" "${f%.deb}-rootful.deb"
           done
 
       - name: Build Rootless
         run: |
-          make package SCHEME=rootless FINALPACKAGE=1 -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+          make package SCHEME=rootless FINALPACKAGE=1 SDKVERSION=16.5 -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
           for f in packages/*.deb; do
             [ -f "$f" ] && [[ "$f" != *"-root"*".deb" ]] && mv "$f" "${f%.deb}-rootless.deb"
           done
 
       - name: Build Roothide
         run: |
-          make package SCHEME=roothide FINALPACKAGE=1 -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+          make package SCHEME=roothide FINALPACKAGE=1 SDKVERSION=16.5 -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
           for f in packages/*.deb; do
             [ -f "$f" ] && [[ "$f" != *"-root"*".deb" ]] && mv "$f" "${f%.deb}-roothide.deb"
           done
