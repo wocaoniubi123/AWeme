@@ -17619,7 +17619,15 @@ static void DYYYRemoveAppLifecycleObservers(void) {
     self.showsHorizontalScrollIndicator = NO;
     // #128 的 reloadData 能压住行高缓存错位，但重建 cell 会打断刚起播的视频（#142 已删）。
     // 改用 beginUpdates/endUpdates：让表重新询问行高、不重建 cell，避免打断播放。
+    // 立刻先刷一次（不等 0.35s，否则第一帧错位、之后才“从底部升上来”），0.35s 再兜底一次。
     __weak __typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      __strong __typeof(weakSelf) strongSelf = weakSelf;
+      if (strongSelf.window) {
+          [strongSelf beginUpdates];
+          [strongSelf endUpdates];
+      }
+    });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
       __strong __typeof(weakSelf) strongSelf = weakSelf;
       if (strongSelf.window) {
