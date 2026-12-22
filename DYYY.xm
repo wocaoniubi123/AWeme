@@ -16088,7 +16088,8 @@ static Class tabBarButtonClass = nil;
     if (DYYYGetBoolCached(@"DYYYEnableFullScreen")) {
         UIViewController *vc = [DYYYUtils firstAvailableViewControllerFromView:self];
         if ([vc isKindOfClass:%c(AWEAwemeDetailTableViewController)] ||
-            [vc isKindOfClass:%c(AWEAwemeDetailCellViewController)]) {
+            [vc isKindOfClass:%c(AWEAwemeDetailCellViewController)] ||
+            [vc isKindOfClass:%c(AWECommentInputViewController)]) {
             %orig([UIColor clearColor]);
             return;
         }
