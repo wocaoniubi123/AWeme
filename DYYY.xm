@@ -16730,6 +16730,15 @@ static char kDYYYFeedTableFullScreenAppliedKey;
     }
 
     BOOL enableFullScreen = DYYYGetBool(@"DYYYEnableFullScreen");
+    if (enableFullScreen) {
+        // 首页 feed 的滚动指示条（381×3、黑色35%，在下滑时 alpha 变 1）就是进度条下面那条黑线。
+        // #142 只关了详情页表格的滚动条，首页的 AWEFeedTableView 没关，这里补上。
+        UIScrollView *feedScroll = (UIScrollView *)self;
+        if (feedScroll.showsVerticalScrollIndicator || feedScroll.showsHorizontalScrollIndicator) {
+            feedScroll.showsVerticalScrollIndicator = NO;
+            feedScroll.showsHorizontalScrollIndicator = NO;
+        }
+    }
     BOOL fullScreenApplied = [objc_getAssociatedObject(self, &kDYYYFeedTableFullScreenAppliedKey) boolValue];
     CGFloat superviewHeight = CGRectGetHeight(superview.bounds);
 
