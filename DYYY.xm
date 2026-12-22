@@ -16339,6 +16339,18 @@ static Class tabBarButtonClass = nil;
         }
     }
 
+    // 上游 3.0.2 / yxh41 v2.4-34 的两条 guard：
+    // 1) 父容器已经是全屏高 → 直接按全高；
+    // 2) 父容器已经比屏幕矮一个底栏（底栏在容器外面）→ 不能再减一次，否则文案/按钮会悬空 83pt。
+    CGFloat screenHeightForFull = [UIScreen mainScreen].bounds.size.height;
+    if (!useFullHeight && superviewHeight >= screenHeightForFull - 1.0) {
+        useFullHeight = YES;
+    }
+    if (!useFullHeight && gCurrentTabBarHeight > 0 &&
+        screenHeightForFull - superviewHeight >= gCurrentTabBarHeight - 1.0) {
+        useFullHeight = YES;
+    }
+
     if (useFullHeight) {
         frame.size.height = superviewHeight;
     } else {
