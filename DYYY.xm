@@ -16220,6 +16220,24 @@ static Class tabBarButtonClass = nil;
 
 %end
 
+// 全屏模式下隐藏详情页的整屏毛玻璃背景（0.8 黑）。否则底部评论输入条透明后，
+// 761~844 这 83pt 没有内容遮盖，会露出这层黑底。
+%hook UIVisualEffectView
+
+- (void)didMoveToWindow {
+    %orig;
+    if (!DYYYGetBool(@"DYYYEnableFullScreen") || !self.window) {
+        return;
+    }
+    UIViewController *vc = [DYYYUtils firstAvailableViewControllerFromView:self];
+    if ([vc isKindOfClass:%c(AWEAwemeDetailTableViewController)] ||
+        [vc isKindOfClass:%c(AWEAwemeDetailCellViewController)]) {
+        self.hidden = YES;
+    }
+}
+
+%end
+
 %hook AWEIMSkylightListView
 - (void)setFrame:(CGRect)frame {
     if (DYYYGetBool(@"DYYYHideAvatarList")) {
