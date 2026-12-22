@@ -16731,6 +16731,24 @@ static void DYYYApplyVideoBottomFillColor(void) {
 static char kDYYYFeedTableOriginalHeightGapKey;
 static char kDYYYFeedTableFullScreenAppliedKey;
 
+// 在 feed cell 里找 TTPlayerView（“返回推荐页后偶发 cell 还是 761”的修复用）
+static UIView *DYYYFindTTPlayerViewInView(UIView *root) {
+    Class ttClass = %c(TTPlayerView);
+    if (!ttClass || !root) {
+        return nil;
+    }
+    if ([root isKindOfClass:ttClass]) {
+        return root;
+    }
+    for (UIView *sub in root.subviews) {
+        UIView *found = DYYYFindTTPlayerViewInView(sub);
+        if (found) {
+            return found;
+        }
+    }
+    return nil;
+}
+
 %hook AWEFeedTableView
 - (void)layoutSubviews {
     %orig;
@@ -16779,6 +16797,39 @@ static char kDYYYFeedTableFullScreenAppliedKey;
         CGRect frame = self.frame;
         frame.size.height = superviewHeight;
         self.frame = frame;
+    }
+
+    // 从主页视频返回推荐页后，偶发有一个 feed cell 还是 761（实测它的 TTPlayerView 容器链全停在 761）→
+    // 行高 761 和分页 844 对不上，卡在两页中间。把这种可见 cell 的视频容器链补拉到屏幕高、放开裁剪。
+    CGFloat screenH = CGRectGetHeight([UIScreen mainScreen].bounds);
+    if (screenH > 0) {
+        for (UITableViewCell *cell in self.visibleCells) {
+            if (fabs(CGRectGetHeight(cell.frame) - screenH) < 1.0) {
+                continue;
+            }
+            UIView *tt = DYYYFindTTPlayerViewInView(cell);
+            if (!tt) {
+                continue;
+            }
+            UIView *p = tt;
+            for (int i = 0; i < 4 && p; i++) {
+                if (i > 0) {
+                    p.clipsToBounds = NO;
+                }
+                CGRect f = p.frame;
+                f.origin.y = 0;
+                f.size.height = screenH;
+                p.frame = f;
+                p = p.superview;
+            }
+            while (p) {
+                p.clipsToBounds = NO;
+                if (p == (UIView *)cell) {
+                    break;
+                }
+                p = p.superview;
+            }
+        }
     }
 }
 %end
