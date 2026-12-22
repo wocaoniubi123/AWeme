@@ -16027,16 +16027,44 @@ static BOOL DYYYIsCurrentDetailVideoView(UIView *view) {
         return NO;
     }
     CGFloat top = table.contentOffset.y;
+    CGFloat viewH = CGRectGetHeight(table.bounds);
     for (UITableViewCell *c in table.visibleCells) {
         if ((UIView *)c != cellView) {
             continue;
         }
-        CGFloat y = CGRectGetMinY(c.frame);
-        if (y <= top + 1.0 && y + CGRectGetHeight(c.frame) > top + 1.0) {
+        CGFloat cy = CGRectGetMinY(c.frame);
+        CGFloat visible = MIN(cy + CGRectGetHeight(c.frame), top + viewH) - MAX(cy, top);
+        if (viewH > 0 && visible >= viewH * 0.5) {
             return YES;
         }
     }
     return NO;
+}
+
+// 全屏时详情页根部有一张铺满屏幕的 UIImageView（评论空态背景图/黄图），会盖住评论输入条和视频底部。
+// 藏掉它，透明评论条下面透出的才是视频/视频背景色。
+static void DYYYHideDetailFullScreenImageView(UIView *anyViewInDetail) {
+    UIView *root = nil;
+    for (UIView *a = anyViewInDetail; a; a = a.superview) {
+        Class detailTableClass = %c(AWEAwemeDetailTableView);
+        if (detailTableClass && [a isKindOfClass:detailTableClass]) {
+            root = a.superview;
+            break;
+        }
+    }
+    if (!root) {
+        return;
+    }
+    CGFloat screenHeight = CGRectGetHeight([UIScreen mainScreen].bounds);
+    for (UIView *sub in root.subviews) {
+        if ([sub isKindOfClass:[UIImageView class]] &&
+            fabs(CGRectGetHeight(sub.frame) - screenHeight) < 1.0 &&
+            fabs(CGRectGetMinY(sub.frame)) < 1.0) {
+            if (!sub.hidden) {
+                sub.hidden = YES;
+            }
+        }
+    }
 }
 
 // 全屏开启时详情页底部 83pt 的评论输入条是透明的（之前已清背景），
@@ -16275,6 +16303,7 @@ static void DYYYApplyVideoBottomFillColor(void) {
                 clip = clip.superview;
             }
             DYYYApplyVideoBottomFillColor();
+            DYYYHideDetailFullScreenImageView(self);
         }
     }
 
