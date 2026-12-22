@@ -16176,6 +16176,17 @@ static void DYYYApplyVideoBottomFillColor(void) {
         return;
     }
 
+    // 全屏时进度条下面那条 390×2 的 UIView：切视频瞬间（时长还没回来，00:00）会被动态设成黑色
+    // → 就是进度条下面那条黑线。状态是直接 setBackgroundColor: 设的，不走 layoutSubviews，所以这里拦。
+    Class progressContainerClass = %c(AWEDPlayerProgressContainerView);
+    if (DYYYGetBoolCached(@"DYYYEnableFullScreen") && progressContainerClass && self.superview &&
+        [self.superview isKindOfClass:progressContainerClass] &&
+        [self isMemberOfClass:[UIView class]] &&
+        CGRectGetHeight(self.bounds) <= 3.0) {
+        %orig([UIColor clearColor]);
+        return;
+    }
+
     if (DYYYGetBoolCached(@"DYYYEnableFullScreen")) {
         UIViewController *vc = [DYYYUtils firstAvailableViewControllerFromView:self];
         if ([vc isKindOfClass:%c(AWEAwemeDetailTableViewController)] ||
