@@ -3036,7 +3036,11 @@ static void DYYYApplySDRDynamicRangeToImageView(UIImageView *imageView) {
     }
 
     if (@available(iOS 17.0, *)) {
-        imageView.preferredImageDynamicRange = UIImageDynamicRangeStandard;
+        // 16.5 SDK 头文件里没有 preferredImageDynamicRange / UIImageDynamicRangeStandard 声明，
+        // 改为运行时 setter（UIImageDynamicRangeStandard = 0），不依赖 SDK 版本。
+        if ([imageView respondsToSelector:NSSelectorFromString(@"setPreferredImageDynamicRange:")]) {
+            [imageView setValue:@(0) forKey:@"preferredImageDynamicRange"];
+        }
     }
 }
 
