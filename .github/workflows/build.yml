@@ -66,7 +66,7 @@ jobs:
   build:
     needs: changes
     if: needs.changes.outputs.should_build == 'true'
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v6
@@ -94,6 +94,7 @@ jobs:
           key: ${{ runner.os }}-theos-${{ env.THEOS_PIN }}-sdks-${{ env.SDKS_PIN }}
 
       - name: Remove unused Homebrew taps
+        if: runner.os == 'macOS'
         env:
           HOMEBREW_NO_REQUIRE_TAP_TRUST: "1"
           HOMEBREW_NO_AUTOREMOVE: "1"
@@ -128,7 +129,7 @@ jobs:
           if [ -z "$(ls -A "$THEOS_DIR/sdks")" ]; then
             TMP_DL="$(mktemp -d)"
             curl -sSL "https://github.com/theos/sdks/archive/${SDKS_PIN}.zip" -o "$TMP_DL/sdks.zip"
-            7z x "$TMP_DL/sdks.zip" -o"$TMP_DL" > /dev/null
+            7z x "$TMP_DL/sdks.zip" -o"$TMP_DL" > /dev/null || unzip -qq "$TMP_DL/sdks.zip" -d "$TMP_DL"
             mv "$TMP_DL"/sdks-*/*.sdk "$THEOS_DIR/sdks/"
             rm -rf "$TMP_DL"
           fi
@@ -137,6 +138,7 @@ jobs:
         uses: huami1314/theos-action@main
 
       - name: Setup GNU Make
+        if: runner.os == 'macOS'
         run: |
           echo "$(brew --prefix)/opt/make/libexec/gnubin" >> $GITHUB_PATH
 
@@ -145,21 +147,21 @@ jobs:
 
       - name: Build Rootful
         run: |
-          make package SCHEME=rootful FINALPACKAGE=1 -j$(sysctl -n hw.ncpu)
+          make package SCHEME=rootful FINALPACKAGE=1 -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
           for f in packages/*.deb; do
             [ -f "$f" ] && [[ "$f" != *"-root"*".deb" ]] && mv "$f" "${f%.deb}-rootful.deb"
           done
 
       - name: Build Rootless
         run: |
-          make package SCHEME=rootless FINALPACKAGE=1 -j$(sysctl -n hw.ncpu)
+          make package SCHEME=rootless FINALPACKAGE=1 -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
           for f in packages/*.deb; do
             [ -f "$f" ] && [[ "$f" != *"-root"*".deb" ]] && mv "$f" "${f%.deb}-rootless.deb"
           done
 
       - name: Build Roothide
         run: |
-          make package SCHEME=roothide FINALPACKAGE=1 -j$(sysctl -n hw.ncpu)
+          make package SCHEME=roothide FINALPACKAGE=1 -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
           for f in packages/*.deb; do
             [ -f "$f" ] && [[ "$f" != *"-root"*".deb" ]] && mv "$f" "${f%.deb}-roothide.deb"
           done
